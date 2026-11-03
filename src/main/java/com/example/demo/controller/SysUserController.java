@@ -1,0 +1,73 @@
+package com.example.demo.controller;
+
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.example.demo.common.api.R;
+import com.example.demo.entity.SysUser;
+import com.example.demo.service.SysUserService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 系统用户管理接口（演示 MyBatis-Plus CRUD、分页与 Sa-Token 权限校验）。
+ *
+ * @author example
+ */
+@SaCheckLogin
+@Tag(name = "用户管理", description = "用户的增删改查（演示多数据源与权限控制）")
+@RestController
+@RequestMapping("/users")
+@RequiredArgsConstructor
+public class SysUserController {
+
+    private final SysUserService sysUserService;
+
+    @Operation(summary = "分页查询用户列表")
+    @SaCheckPermission("user:list")
+    @GetMapping("/page")
+    public R<IPage<SysUser>> page(@RequestParam(defaultValue = "1") long current,
+                                  @RequestParam(defaultValue = "10") long size) {
+        Page<SysUser> page = sysUserService.page(new Page<>(current, size));
+        return R.ok(page);
+    }
+
+    @Operation(summary = "根据 ID 查询用户")
+    @SaCheckPermission("user:list")
+    @GetMapping("/{id}")
+    public R<SysUser> getById(@PathVariable Long id) {
+        return R.ok(sysUserService.getById(id));
+    }
+
+    @Operation(summary = "新增用户")
+    @SaCheckPermission("user:add")
+    @PostMapping
+    public R<Boolean> save(@RequestBody SysUser sysUser) {
+        return R.ok(sysUserService.save(sysUser));
+    }
+
+    @Operation(summary = "修改用户")
+    @SaCheckPermission("user:update")
+    @PutMapping
+    public R<Boolean> update(@RequestBody SysUser sysUser) {
+        return R.ok(sysUserService.updateById(sysUser));
+    }
+
+    @Operation(summary = "根据 ID 删除用户（逻辑删除）")
+    @SaCheckPermission("user:delete")
+    @DeleteMapping("/{id}")
+    public R<Boolean> remove(@PathVariable Long id) {
+        return R.ok(sysUserService.removeById(id));
+    }
+}
