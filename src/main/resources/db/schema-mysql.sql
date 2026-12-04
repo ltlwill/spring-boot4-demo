@@ -4,7 +4,7 @@
 -- ===================================================================
 CREATE TABLE IF NOT EXISTS `sys_user`
 (
-    `id`          BIGINT       NOT NULL COMMENT '主键 ID',
+    `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键 ID',
     `username`    VARCHAR(64)  NOT NULL COMMENT '用户名',
     `nickname`    VARCHAR(64)           DEFAULT NULL COMMENT '昵称',
     `password`    VARCHAR(128)          DEFAULT NULL COMMENT '密码（加密存储）',

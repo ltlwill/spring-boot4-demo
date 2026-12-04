@@ -5,6 +5,11 @@ server:
   port: 8088
 
 spring:
+  # 本地开发未安装 Redis 时，关闭 Sa-Token 的 Redis 持久化（自动回退内存存储），
+  # 保证登录链路可用；启动 Redis 后删除该 exclude 即恢复 Redis 存储。
+  autoconfigure:
+    exclude: cn.dev33.satoken.dao.SaTokenDaoForRedisTemplate
+
   # -----------------------------------------------------------------
   # 多数据源配置：可在此快速新增数据源，业务代码用 @DS("名称") 切换
   # -----------------------------------------------------------------

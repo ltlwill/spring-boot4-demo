@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -28,7 +29,7 @@ public class SysUser implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @Schema(description = "主键 ID")
-    @TableId(type = IdType.ASSIGN_ID)
+    @TableId(type = IdType.AUTO)
     private Long id;
 
     @Schema(description = "用户名")
@@ -37,7 +38,8 @@ public class SysUser implements Serializable {
     @Schema(description = "昵称")
     private String nickname;
 
-    @Schema(description = "密码（加密存储）")
+    @Schema(description = "密码（加密存储，序列化时忽略，禁止返回给前端）")
+    @JsonIgnore
     private String password;
 
     @Schema(description = "状态：1-启用，0-禁用")

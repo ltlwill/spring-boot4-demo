@@ -25,7 +25,9 @@ spring:
 server:
   port: 8080
   servlet:
-    context-path: /
+    # 统一接口前缀，便于前端/网关/Nginx 统一转发
+    # 访问示例：http://localhost:8080/api/auth/login（dev 端口为 8088），Swagger：/api/swagger-ui.html
+    context-path: /api
   tomcat:
     uri-encoding: UTF-8
     threads:
@@ -51,8 +53,8 @@ mybatis-plus:
     # 关闭启动 banner
     banner: false
     db-config:
-      # 主键策略：雪花算法
-      id-type: assign_id
+      # 主键策略：数据库自增（便于前端 JS 安全处理 ID；如需雪花算法改为 assign_id）
+      id-type: auto
       # 逻辑删除配置
       logic-delete-field: deleted
       logic-delete-value: 1
