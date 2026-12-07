@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { t } from '@/i18n'
 import { confirmState, resolveConfirm } from '@/composables/confirm'
 
 const dialogRef = ref<HTMLDialogElement>()
@@ -29,7 +30,7 @@ watch(
       </div>
     </div>
     <form method="dialog" class="modal-backdrop">
-      <button @click="resolveConfirm(false)">close</button>
+      <button @click="resolveConfirm(false)">{{ t('common.close') }}</button>
     </form>
   </dialog>
 </template>

@@ -3,6 +3,7 @@ import type { AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from 'a
 import { toast } from 'vue-sonner'
 import { clearToken, getTokenName, getTokenValue } from '@/utils/auth'
 import type { ApiResult } from '@/api/types'
+import { t } from '@/i18n'
 
 const service: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL,
@@ -31,25 +32,32 @@ service.interceptors.response.use(
     }
     if (body.code === 401) {
       clearToken()
-      toast.error(body.message || '登录已失效，请重新登录')
+      toast.error(body.message || t('error.unauthorized'))
       if (window.location.pathname !== '/login') {
         window.location.assign('/login')
       }
-      return Promise.reject(new Error(body.message || 'Unauthorized'))
+      return Promise.reject(new Error(body.message || t('error.unauthorized')))
     }
-    toast.error(body.message || '请求失败')
-    return Promise.reject(new Error(body.message || 'Request failed'))
+    toast.error(body.message || t('error.requestFailed'))
+    return Promise.reject(new Error(body.message || t('error.requestFailed')))
   },
   (error) => {
     const status = error?.response?.status as number | undefined
     if (status === 401) {
       clearToken()
-      toast.error('登录已失效，请重新登录')
+      toast.error(t('error.unauthorized'))
       if (window.location.pathname !== '/login') {
         window.location.assign('/login')
       }
     } else {
-      const message = error?.response?.data?.message || error?.message || '网络异常'
+      const fallback = error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT'
+        ? t('error.timeout')
+        : status !== undefined && status >= 500
+          ? t('error.server')
+          : error?.response
+            ? t('error.requestFailed')
+            : t('error.network')
+      const message = error?.response?.data?.message || fallback
       toast.error(message)
     }
     return Promise.reject(error)

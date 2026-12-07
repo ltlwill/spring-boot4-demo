@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { FileQuestion } from 'lucide-vue-next'
+import { t } from '@/i18n'
 
 const router = useRouter()
 
@@ -15,7 +16,7 @@ function goHome(): void {
       <FileQuestion class="size-8" />
     </div>
     <p class="text-6xl font-black text-base-content">404</p>
-    <p class="text-base-content/60">抱歉，你访问的页面不存在</p>
-    <button class="btn btn-primary" @click="goHome">返回首页</button>
+    <p class="text-base-content/60">{{ t('error.notFound') }}</p>
+    <button class="btn btn-primary" @click="goHome">{{ t('common.backHome') }}</button>
   </div>
 </template>

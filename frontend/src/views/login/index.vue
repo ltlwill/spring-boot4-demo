@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { useForm } from 'vee-validate'
@@ -13,6 +13,9 @@ import {
   Smartphone,
   Sparkles,
 } from 'lucide-vue-next'
+import { t } from '@/i18n'
+import type { MessageKey } from '@/i18n'
+import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { useUserStore } from '@/stores/user'
 import {
   exchangeWeComTicketApi,
@@ -23,7 +26,7 @@ import {
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
-const appTitle = import.meta.env.VITE_APP_TITLE
+const appTitle = computed(() => t('common.appTitle'))
 
 type LoginMode = 'password' | 'qr'
 
@@ -36,12 +39,18 @@ interface LoginForm {
   password: string
 }
 
+const validationSchema = computed(() => {
+  const usernameRequired = t('user.usernamePlaceholder')
+  const passwordRequired = t('login.passwordPlaceholder')
+  return {
+    username: (value: string) => (value && value.trim() ? true : usernameRequired),
+    password: (value: string) => (value && value.trim() ? true : passwordRequired),
+  }
+})
+
 const { handleSubmit, errors, defineField } = useForm<LoginForm>({
   initialValues: { username: 'admin', password: '123456' },
-  validationSchema: {
-    username: (value: string) => (value && value.trim() ? true : '请输入用户名'),
-    password: (value: string) => (value && value.trim() ? true : '请输入密码'),
-  },
+  validationSchema,
 })
 
 const [username] = defineField('username')
@@ -53,7 +62,8 @@ const wecomEnabled = ref(false)
 const exchanging = ref(false)
 const qrLoading = ref(false)
 const qrReady = ref(false)
-const qrError = ref('')
+const qrFailure = ref<unknown>(null)
+const qrError = computed(() => qrFailure.value ? resolveQrError(qrFailure.value) : '')
 const qrContainer = ref<HTMLDivElement>()
 
 const onSubmit = handleSubmit(async (values) => {
@@ -61,7 +71,7 @@ const onSubmit = handleSubmit(async (values) => {
   try {
     await userStore.login(values)
     await userStore.fetchInfo()
-    toast.success('登录成功')
+    toast.success(t('login.success'))
     await router.replace(resolveRedirect())
   } catch {
     // 错误提示已由请求拦截器统一处理
@@ -107,7 +117,7 @@ function loadWwLoginSdk(): Promise<void> {
     const script = document.createElement('script')
     const timer = window.setTimeout(() => {
       script.remove()
-      reject(new Error('二维码组件加载超时'))
+      reject(new Error('login.qrTimeout'))
     }, 10000)
     script.src = WW_LOGIN_SDK_URL
     script.async = true
@@ -117,13 +127,13 @@ function loadWwLoginSdk(): Promise<void> {
         resolve()
       } else {
         script.remove()
-        reject(new Error('二维码组件初始化失败'))
+        reject(new Error('login.qrInitFailed'))
       }
     }
     script.onerror = () => {
       window.clearTimeout(timer)
       script.remove()
-      reject(new Error('二维码组件加载失败'))
+      reject(new Error('login.qrSdkFailed'))
     }
     document.head.appendChild(script)
   }).catch((error: unknown) => {
@@ -139,10 +149,17 @@ function resolveQrError(error: unknown): string {
   if (serverMessage) {
     return serverMessage
   }
-  if (error instanceof Error && /[\u4e00-\u9fa5]/.test(error.message)) {
-    return error.message
+  if (error instanceof Error) {
+    const keys: MessageKey[] = ['login.qrTimeout', 'login.qrInitFailed', 'login.qrSdkFailed', 'login.qrContainerMissing']
+    const key = keys.find((item) => item === error.message)
+    if (key) {
+      return t(key)
+    }
+    if (/[\u4e00-\u9fa5]/.test(error.message)) {
+      return error.message
+    }
   }
-  return '二维码加载失败，请稍后重试'
+  return t('login.qrFailed')
 }
 
 async function renderQrCode(force = false): Promise<void> {
@@ -150,7 +167,7 @@ async function renderQrCode(force = false): Promise<void> {
     return
   }
   qrLoading.value = true
-  qrError.value = ''
+  qrFailure.value = null
   qrReady.value = false
   try {
     const [config] = await Promise.all([getWeComQrConfigApi(), loadWwLoginSdk()])
@@ -158,10 +175,10 @@ async function renderQrCode(force = false): Promise<void> {
     const container = qrContainer.value
     const WwLoginCtor = window.WwLogin
     if (!container) {
-      throw new Error('二维码容器未就绪')
+      throw new Error('login.qrContainerMissing')
     }
     if (!WwLoginCtor) {
-      throw new Error('二维码组件初始化失败')
+      throw new Error('login.qrInitFailed')
     }
     container.innerHTML = ''
     new WwLoginCtor({
@@ -176,7 +193,7 @@ async function renderQrCode(force = false): Promise<void> {
     qrReady.value = true
   } catch (error) {
     console.error('企业微信二维码加载失败', error)
-    qrError.value = resolveQrError(error)
+    qrFailure.value = error
   } finally {
     qrLoading.value = false
   }
@@ -214,7 +231,7 @@ onMounted(async () => {
       const res = await exchangeWeComTicketApi(ticket)
       userStore.applyLogin(res)
       await userStore.fetchInfo()
-      toast.success('企业微信登录成功')
+      toast.success(t('login.wecomSuccess'))
       await router.replace(resolveRedirect())
     } catch {
       await clearWeComQuery()
@@ -257,38 +274,36 @@ onMounted(async () => {
 
       <div class="relative z-10 max-w-xl">
         <h1 class="text-4xl leading-tight font-bold">
-          前后端分离的<br />企业级管理后台
+          {{ t('login.headlineFirst') }}<br />{{ t('login.headlineSecond') }}
         </h1>
-        <p class="mt-5 text-base leading-7 text-white/60">
-          Spring Boot 4.1.1 提供认证鉴权与多数据源能力，Vue 3 + TypeScript 负责界面呈现，
-          开箱即用，专注业务开发。
-        </p>
+        <p class="mt-5 text-base leading-7 text-white/60">{{ t('login.description') }}</p>
         <ul class="mt-10 space-y-4 text-sm text-white/70">
           <li class="flex items-center gap-3">
-            <ShieldCheck class="size-5 text-primary" />
-            Sa-Token 统一认证，支持注解与路由双重鉴权
+            <ShieldCheck class="size-5 shrink-0 text-primary" />
+            {{ t('login.authFeature') }}
           </li>
           <li class="flex items-center gap-3">
-            <Database class="size-5 text-primary" />
-            MyBatis-Plus 动态多数据源，配置即可扩展
+            <Database class="size-5 shrink-0 text-primary" />
+            {{ t('login.dataFeature') }}
           </li>
           <li class="flex items-center gap-3">
-            <Sparkles class="size-5 text-primary" />
-            Tailwind CSS + daisyUI 组件体系，主题随心定制
+            <Sparkles class="size-5 shrink-0 text-primary" />
+            {{ t('login.themeFeature') }}
           </li>
           <li class="flex items-center gap-3">
-            <QrCode class="size-5 text-primary" />
-            企业微信扫码登录，登录页内直接扫码
+            <QrCode class="size-5 shrink-0 text-primary" />
+            {{ t('login.wecomFeature') }}
           </li>
         </ul>
       </div>
 
       <p class="relative z-10 text-xs text-white/40">
-        © {{ new Date().getFullYear() }} XXXX管理后台. Internal use only.
+        © {{ new Date().getFullYear() }} {{ appTitle }}. {{ t('login.internalOnly') }}
       </p>
     </section>
 
-    <section class="relative flex w-full items-center justify-center bg-base-100 px-6 lg:w-2/5">
+    <section class="relative flex w-full items-center justify-center bg-base-100 px-6 py-16 lg:w-2/5">
+      <div class="absolute top-4 right-4 z-10"><LanguageSwitcher /></div>
       <div class="w-full max-w-sm">
         <div class="mb-10 lg:hidden">
           <div class="flex items-center gap-3">
@@ -301,8 +316,8 @@ onMounted(async () => {
           </div>
         </div>
 
-        <h2 class="text-2xl font-bold text-base-content">欢迎回来</h2>
-        <p class="mt-2 text-sm text-base-content/60">请选择登录方式进入管理后台</p>
+        <h2 class="text-2xl font-bold text-base-content">{{ t('login.welcome') }}</h2>
+        <p class="mt-2 min-h-10 text-sm text-base-content/60">{{ t('login.chooseMethod') }}</p>
 
         <div v-if="statusLoading || wecomEnabled" class="mt-6 h-12">
           <div v-if="statusLoading" class="skeleton h-12 w-full rounded-xl"></div>
@@ -315,119 +330,86 @@ onMounted(async () => {
               type="button"
               role="tab"
               class="tab h-10 gap-2 rounded-lg font-medium transition-colors"
-              :class="
-                mode === 'qr'
-                  ? 'bg-base-100 text-base-content shadow-sm'
-                  : 'text-base-content/60 hover:text-base-content'
-              "
+              :class="mode === 'qr' ? 'bg-base-100 text-base-content shadow-sm' : 'text-base-content/60 hover:text-base-content'"
               :aria-selected="mode === 'qr'"
               @click="switchMode('qr')"
             >
               <QrCode class="size-4" />
-              扫码登录
+              {{ t('login.qrTab') }}
             </button>
             <button
               type="button"
               role="tab"
               class="tab h-10 gap-2 rounded-lg font-medium transition-colors"
-              :class="
-                mode === 'password'
-                  ? 'bg-base-100 text-base-content shadow-sm'
-                  : 'text-base-content/60 hover:text-base-content'
-              "
+              :class="mode === 'password' ? 'bg-base-100 text-base-content shadow-sm' : 'text-base-content/60 hover:text-base-content'"
               :aria-selected="mode === 'password'"
               @click="switchMode('password')"
             >
               <KeyRound class="size-4" />
-              账号密码
+              {{ t('login.passwordTab') }}
             </button>
           </div>
         </div>
 
-        <div
-          class="mt-6 grid grid-rows-1"
-          :class="statusLoading || wecomEnabled ? 'min-h-[506px]' : ''"
-        >
-          <div
-            v-show="mode === 'password'"
-            class="col-start-1 row-start-1 flex flex-col justify-start"
-          >
+        <div class="mt-6 grid grid-rows-1" :class="statusLoading || wecomEnabled ? 'min-h-[506px]' : ''">
+          <div v-show="mode === 'password'" class="col-start-1 row-start-1 flex flex-col justify-start">
             <form class="space-y-5" novalidate @submit.prevent="onSubmit">
               <div>
-                <label class="mb-2 block text-sm font-medium" for="username">用户名</label>
+                <label class="mb-2 block text-sm font-medium" for="username">{{ t('user.username') }}</label>
                 <input
                   id="username"
                   v-model="username"
                   type="text"
                   class="input w-full"
-                  placeholder="请输入用户名"
+                  :placeholder="t('user.usernamePlaceholder')"
                   autocomplete="username"
                 />
-                <p v-if="errors.username" class="mt-1.5 text-xs text-error">
-                  {{ errors.username }}
-                </p>
+                <p v-if="errors.username" class="mt-1.5 text-xs text-error">{{ errors.username }}</p>
               </div>
 
               <div>
-                <label class="mb-2 block text-sm font-medium" for="password">密码</label>
+                <label class="mb-2 block text-sm font-medium" for="password">{{ t('login.password') }}</label>
                 <input
                   id="password"
                   v-model="password"
                   type="password"
                   class="input w-full"
-                  placeholder="请输入密码"
+                  :placeholder="t('login.passwordPlaceholder')"
                   autocomplete="current-password"
                 />
-                <p v-if="errors.password" class="mt-1.5 text-xs text-error">
-                  {{ errors.password }}
-                </p>
+                <p v-if="errors.password" class="mt-1.5 text-xs text-error">{{ errors.password }}</p>
               </div>
 
               <button class="btn btn-primary w-full" type="submit" :disabled="loading">
                 <span v-if="loading" class="loading loading-spinner loading-sm"></span>
-                {{ loading ? '登录中…' : '登录' }}
+                {{ loading ? t('login.submitting') : t('login.submit') }}
               </button>
             </form>
 
-            <p class="mt-6 text-center text-xs text-base-content/50">演示账号：admin / 123456</p>
+            <p class="mt-6 text-center text-xs text-base-content/50">{{ t('login.demoAccount') }}</p>
           </div>
 
-          <div
-            v-show="mode === 'qr'"
-            class="col-start-1 row-start-1 flex flex-col justify-start"
-          >
+          <div v-show="mode === 'qr'" class="col-start-1 row-start-1 flex flex-col justify-start">
             <div class="rounded-2xl border border-base-300 bg-base-200/40 p-5">
               <div class="flex min-h-[300px] items-center justify-center">
-                <div
-                  v-if="qrLoading"
-                  class="flex flex-col items-center gap-3 text-sm text-base-content/60"
-                >
+                <div v-if="qrLoading" class="flex flex-col items-center gap-3 text-sm text-base-content/60">
                   <span class="loading loading-spinner loading-md text-primary"></span>
-                  正在加载二维码…
+                  {{ t('login.qrLoading') }}
                 </div>
                 <div v-else-if="qrError" class="flex flex-col items-center gap-3 px-4 text-center">
                   <AlertCircle class="size-8 text-error" />
                   <p class="text-sm text-base-content/70">{{ qrError }}</p>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-outline gap-2"
-                    @click="renderQrCode(true)"
-                  >
+                  <button type="button" class="btn btn-sm btn-outline gap-2" @click="renderQrCode(true)">
                     <RefreshCw class="size-4" />
-                    重新加载
+                    {{ t('login.qrRetry') }}
                   </button>
                 </div>
-                <div
-                  v-show="!qrLoading && !qrError"
-                  :id="QR_CONTAINER_ID"
-                  ref="qrContainer"
-                  class="w-full text-center"
-                ></div>
+                <div v-show="!qrLoading && !qrError" :id="QR_CONTAINER_ID" ref="qrContainer" class="w-full text-center"></div>
               </div>
 
               <div class="mt-4 flex items-center justify-center gap-2 text-xs text-base-content/50">
-                <Smartphone class="size-3.5" />
-                打开企业微信「扫一扫」即可登录
+                <Smartphone class="size-3.5 shrink-0" />
+                {{ t('login.qrHint') }}
               </div>
               <div class="mt-2 flex items-center justify-center">
                 <button
@@ -437,7 +419,7 @@ onMounted(async () => {
                   @click="renderQrCode(true)"
                 >
                   <RefreshCw class="size-3.5" :class="{ 'animate-spin': qrLoading }" />
-                  刷新二维码
+                  {{ t('login.qrRefresh') }}
                 </button>
               </div>
             </div>
@@ -445,12 +427,9 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div
-        v-if="exchanging"
-        class="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-base-100/90 backdrop-blur-sm"
-      >
+      <div v-if="exchanging" class="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-base-100/90 backdrop-blur-sm">
         <span class="loading loading-spinner loading-lg text-primary"></span>
-        <p class="text-sm text-base-content/60">正在完成企业微信登录…</p>
+        <p class="text-sm text-base-content/60">{{ t('login.wecomPending') }}</p>
       </div>
     </section>
   </div>

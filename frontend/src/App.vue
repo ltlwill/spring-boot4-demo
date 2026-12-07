@@ -1,18 +1,37 @@
 <script setup lang="ts">
-import { NConfigProvider, dateZhCN, zhCN } from 'naive-ui'
+import { watchEffect } from 'vue'
+import { useRoute } from 'vue-router'
+import { NConfigProvider, darkTheme, dateZhCN, zhCN, dateEnUS, enUS } from 'naive-ui'
+import { i18n, pageTitle } from '@/i18n'
 import { Toaster } from 'vue-sonner'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import { naiveThemeOverrides } from '@/theme/naive'
+import { naiveDarkThemeOverrides, naiveThemeOverrides } from '@/theme/naive'
+import { useAppStore } from '@/stores/app'
+
+const appStore = useAppStore()
+const route = useRoute()
+const locale = i18n.global.locale
+
+watchEffect(() => {
+  document.documentElement.lang = locale.value
+  document.title = pageTitle(route.meta.titleKey)
+})
 </script>
 
 <template>
   <NConfigProvider
-    :theme-overrides="naiveThemeOverrides"
-    :locale="zhCN"
-    :date-locale="dateZhCN"
+    :theme="appStore.isDark ? darkTheme : null"
+    :theme-overrides="appStore.isDark ? naiveDarkThemeOverrides : naiveThemeOverrides"
+    :locale="locale === 'en-US' ? enUS : zhCN"
+    :date-locale="locale === 'en-US' ? dateEnUS : dateZhCN"
   >
     <router-view />
-    <Toaster position="top-center" rich-colors :duration="2500" />
+    <Toaster
+      :theme="appStore.isDark ? 'dark' : 'light'"
+      position="top-center"
+      rich-colors
+      :duration="2500"
+    />
     <ConfirmDialog />
   </NConfigProvider>
 </template>

@@ -44,9 +44,7 @@ router.beforeEach(async (to) => {
   return true
 })
 
-router.afterEach((to) => {
-  const base = import.meta.env.VITE_APP_TITLE || '管理后台'
-  document.title = to.meta.title ? `${to.meta.title} - ${base}` : base
+router.afterEach(() => {
   NProgress.done()
 })
 

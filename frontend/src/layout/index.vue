@@ -8,14 +8,18 @@ import {
   ChevronDown,
   Home,
   LogOut,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Sun,
   Users,
 } from 'lucide-vue-next'
 import { constantRoutes } from '@/router/routes'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
 import { confirm } from '@/composables/confirm'
+import { t } from '@/i18n'
+import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -42,21 +46,21 @@ const menus = computed<MenuItem[]>(() => {
     .filter((child) => child.meta?.hidden !== true)
     .map((child) => ({
       path: `/${child.path}`,
-      title: child.meta?.title ?? String(child.name ?? child.path),
+      title: child.meta?.titleKey ? t(child.meta.titleKey) : String(child.name ?? child.path),
       icon: child.meta?.icon ? iconMap[child.meta.icon] : undefined,
     }))
 })
 
-const currentTitle = computed(() => route.meta.title ?? '')
+const currentTitle = computed(() => route.meta.titleKey ? t(route.meta.titleKey) : '')
 const avatarText = computed(() => String(userStore.loginId ?? 'U').charAt(0).toUpperCase())
 
 async function onLogout(): Promise<void> {
-  const ok = await confirm('确定要退出登录吗？', { title: '退出登录' })
+  const ok = await confirm(t('layout.logoutConfirm'), { title: t('layout.logout') })
   if (!ok) {
     return
   }
   await userStore.logout()
-  toast.success('已退出登录')
+  toast.success(t('layout.loggedOut'))
   await router.replace('/login')
 }
 </script>
@@ -70,7 +74,7 @@ async function onLogout(): Promise<void> {
       <div
         class="flex h-14 shrink-0 items-center justify-center border-b border-white/10 text-base font-semibold whitespace-nowrap"
       >
-        {{ appStore.sidebarCollapsed ? 'XXXX' : 'XXXX管理后台' }}
+        {{ appStore.sidebarCollapsed ? 'XXXX' : t('common.appTitle') }}
       </div>
 
       <ul class="menu w-full gap-1 p-2">
@@ -93,10 +97,10 @@ async function onLogout(): Promise<void> {
 
     <div class="flex min-w-0 flex-1 flex-col">
       <header class="navbar h-14 min-h-0 shrink-0 border-b border-base-300 bg-base-100 px-4">
-        <div class="flex flex-1 items-center gap-3">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
           <button
             class="btn btn-square btn-ghost btn-sm"
-            :aria-label="appStore.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
+            :aria-label="appStore.sidebarCollapsed ? t('layout.expandSidebar') : t('layout.collapseSidebar')"
             @click="appStore.toggleSidebar()"
           >
             <PanelLeftOpen v-if="appStore.sidebarCollapsed" class="size-5" />
@@ -105,14 +109,23 @@ async function onLogout(): Promise<void> {
           <div class="breadcrumbs text-sm">
             <ul>
               <li>
-                <router-link to="/dashboard">首页</router-link>
+                <router-link to="/dashboard">{{ t('menu.dashboard') }}</router-link>
               </li>
-              <li v-if="currentTitle && currentTitle !== '首页'">{{ currentTitle }}</li>
+              <li v-if="currentTitle && route.meta.titleKey !== 'menu.dashboard'">{{ currentTitle }}</li>
             </ul>
           </div>
         </div>
 
-        <div class="flex-none">
+        <div class="flex flex-none items-center gap-2">
+          <LanguageSwitcher />
+          <button
+            class="btn btn-square btn-ghost btn-sm"
+            :aria-label="appStore.isDark ? t('layout.lightMode') : t('layout.darkMode')"
+            @click="appStore.toggleTheme()"
+          >
+            <Sun v-if="appStore.isDark" class="size-5" />
+            <Moon v-else class="size-5" />
+          </button>
           <details class="dropdown dropdown-end">
             <summary
               class="flex cursor-pointer list-none items-center gap-2 rounded-btn px-2 py-1 hover:bg-base-200"
@@ -122,14 +135,14 @@ async function onLogout(): Promise<void> {
                   <span class="text-sm">{{ avatarText }}</span>
                 </div>
               </div>
-              <span class="text-sm">{{ userStore.loginId ?? '未登录' }}</span>
+              <span class="text-sm">{{ userStore.loginId ?? t('layout.notLoggedIn') }}</span>
               <ChevronDown class="size-4" />
             </summary>
             <ul class="menu dropdown-content z-10 mt-2 w-40 rounded-box bg-base-100 p-2 shadow">
               <li>
                 <button class="gap-2" @click="onLogout">
                   <LogOut class="size-4" />
-                  退出登录
+                  {{ t('layout.logout') }}
                 </button>
               </li>
             </ul>

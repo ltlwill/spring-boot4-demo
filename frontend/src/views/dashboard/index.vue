@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import { computed, type Component } from 'vue'
 import { Code2, Database, ShieldCheck } from 'lucide-vue-next'
 import { useUserStore } from '@/stores/user'
+import { t } from '@/i18n'
 
 const userStore = useUserStore()
 
@@ -12,35 +13,37 @@ interface ModuleCard {
   iconClass: string
 }
 
-const modules: ModuleCard[] = [
+const modules = computed<ModuleCard[]>(() => [
   {
     icon: Database,
-    title: '后端',
-    desc: 'Spring Boot 4.1.1 / MyBatis-Plus 3.5.17 / 动态多数据源 / Redis',
+    title: t('dashboard.backend'),
+    desc: t('dashboard.backendDescription'),
     iconClass: 'text-primary bg-primary/10',
   },
   {
     icon: ShieldCheck,
-    title: '认证鉴权',
-    desc: 'Sa-Token 1.46.0，令牌通过请求头传递，支持注解与路由双重校验',
+    title: t('dashboard.auth'),
+    desc: t('dashboard.authDescription'),
     iconClass: 'text-secondary bg-secondary/10',
   },
   {
     icon: Code2,
-    title: '前端',
-    desc: 'Vue 3 / Vite / TypeScript / Tailwind CSS + daisyUI / Pinia / Vue Router',
+    title: t('dashboard.frontend'),
+    desc: t('dashboard.frontendDescription'),
     iconClass: 'text-accent bg-accent/10',
   },
-]
+])
 </script>
 
 <template>
   <div class="space-y-4">
     <div class="card bg-base-100 shadow-sm">
       <div class="card-body">
-        <h2 class="card-title">欢迎回来，{{ userStore.loginId }}</h2>
+        <h2 class="card-title">
+          {{ t('dashboard.welcome', { name: String(userStore.loginId ?? '') }) }}
+        </h2>
         <p class="text-base-content/70">
-          这是 Spring Boot 4.1.1 + Vue 3 的前后端分离脚手架，已打通登录认证与权限控制。
+          {{ t('dashboard.description') }}
         </p>
       </div>
     </div>
@@ -59,25 +62,27 @@ const modules: ModuleCard[] = [
 
     <div class="card bg-base-100 shadow-sm">
       <div class="card-body gap-4">
-        <h3 class="card-title text-base">当前账号权限</h3>
+        <h3 class="card-title text-base">{{ t('dashboard.permissions') }}</h3>
         <div class="overflow-x-auto">
           <table class="table table-sm">
             <tbody>
               <tr>
-                <th class="w-28 font-normal text-base-content/60">登录 ID</th>
+                <th class="w-28 font-normal text-base-content/60">{{ t('dashboard.loginId') }}</th>
                 <td>{{ userStore.loginId }}</td>
               </tr>
               <tr>
-                <th class="font-normal text-base-content/60">角色</th>
+                <th class="font-normal text-base-content/60">{{ t('dashboard.roles') }}</th>
                 <td>
                   <span v-for="role in userStore.roles" :key="role" class="badge badge-neutral mr-2">
                     {{ role }}
                   </span>
-                  <span v-if="userStore.roles.length === 0" class="text-base-content/40">无</span>
+                  <span v-if="userStore.roles.length === 0" class="text-base-content/40">
+                    {{ t('common.none') }}
+                  </span>
                 </td>
               </tr>
               <tr>
-                <th class="font-normal text-base-content/60">权限码</th>
+                <th class="font-normal text-base-content/60">{{ t('dashboard.permissionCodes') }}</th>
                 <td>
                   <span
                     v-for="perm in userStore.permissions"
@@ -87,7 +92,7 @@ const modules: ModuleCard[] = [
                     {{ perm }}
                   </span>
                   <span v-if="userStore.permissions.length === 0" class="text-base-content/40">
-                    无
+                    {{ t('common.none') }}
                   </span>
                 </td>
               </tr>

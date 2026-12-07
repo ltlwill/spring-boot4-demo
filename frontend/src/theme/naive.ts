@@ -30,3 +30,28 @@ export const naiveThemeOverrides: GlobalThemeOverrides = {
     fontFamily: FONT_FAMILY,
   },
 }
+
+/**
+ * Naive UI 暗色主题桥接。
+ *
+ * <p>色值取自 daisyUI 5 内置 dark 主题（node_modules/daisyui/theme/dark.css）的 oklch 等值 hex；
+ * 表面色、边框、悬停等由 Naive 的 darkTheme 自行派生。</p>
+ */
+export const naiveDarkThemeOverrides: GlobalThemeOverrides = {
+  common: {
+    primaryColor: '#605dff',
+    infoColor: '#00bafe',
+    successColor: '#00d390',
+    warningColor: '#fcb700',
+    errorColor: '#ff627d',
+    textColorBase: '#ecf9ff',
+    bodyColor: '#1d232a',
+    cardColor: '#1d232a',
+    modalColor: '#1d232a',
+    popoverColor: '#1d232a',
+    tableHeaderColor: '#191e24',
+    borderRadius: '6px',
+    borderRadiusSmall: '4px',
+    fontFamily: FONT_FAMILY,
+  },
+}

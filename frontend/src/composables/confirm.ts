@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { t } from '@/i18n'
 
 interface ConfirmOptions {
   title?: string
@@ -17,19 +18,19 @@ interface ConfirmState {
 
 export const confirmState = reactive<ConfirmState>({
   open: false,
-  title: '提示',
+  title: '',
   message: '',
-  confirmText: '确定',
-  cancelText: '取消',
+  confirmText: '',
+  cancelText: '',
   resolve: null,
 })
 
 /** 打开确认弹窗，返回用户是否点击了确认 */
 export function confirm(message: string, options: ConfirmOptions = {}): Promise<boolean> {
-  confirmState.title = options.title ?? '提示'
+  confirmState.title = options.title ?? t('common.notice')
   confirmState.message = message
-  confirmState.confirmText = options.confirmText ?? '确定'
-  confirmState.cancelText = options.cancelText ?? '取消'
+  confirmState.confirmText = options.confirmText ?? t('common.confirm')
+  confirmState.cancelText = options.cancelText ?? t('common.cancel')
   confirmState.open = true
   return new Promise<boolean>((resolve) => {
     confirmState.resolve = resolve

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { ShieldAlert } from 'lucide-vue-next'
+import { t } from '@/i18n'
 
 const router = useRouter()
 
@@ -15,7 +16,7 @@ function goHome(): void {
       <ShieldAlert class="size-8" />
     </div>
     <p class="text-6xl font-black text-base-content">403</p>
-    <p class="text-base-content/60">抱歉，你没有访问该页面的权限</p>
-    <button class="btn btn-primary" @click="goHome">返回首页</button>
+    <p class="text-base-content/60">{{ t('error.forbidden') }}</p>
+    <button class="btn btn-primary" @click="goHome">{{ t('common.backHome') }}</button>
   </div>
 </template>
