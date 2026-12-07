@@ -2,7 +2,7 @@
 # 开发环境配置（dev）
 # ===================================================================
 server:
-  port: 8088
+  port: 18081
 
 spring:
   # 本地开发未安装 Redis 时，关闭 Sa-Token 的 Redis 持久化（自动回退内存存储），
@@ -80,3 +80,21 @@ mybatis-plus:
   configuration:
     # 开发环境将 SQL 打印到控制台
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# -------------------------------------------------------------------
+# 企业微信扫码登录（本地联调）
+# 注意：企业微信后台需把 http://127.0.0.1:18081 对应的授权回调域配置为可信域；
+#       secret 不落库，启动前设置环境变量 WECOM_SECRET。
+#       通过内网穿透联调时，用环境变量覆盖回调地址，例如：
+#       WECOM_REDIRECT_URI=http://longer.zicp.fun:44652/api/auth/wecom/callback
+#       WECOM_FRONTEND_LOGIN_URL=http://longer.zicp.fun:44652/login
+# -------------------------------------------------------------------
+wecom:
+  enabled: true
+  corp-id: ${WECOM_CORP_ID:wwe2f742a01cd60e34}
+  agent-id: ${WECOM_AGENT_ID:1000004}
+  secret: ${WECOM_SECRET:}
+  # redirect-uri: ${WECOM_REDIRECT_URI:http://127.0.0.1:18081/api/auth/wecom/callback}
+  # frontend-login-url: ${WECOM_FRONTEND_LOGIN_URL:http://localhost:5174/login}
+  redirect-uri: ${WECOM_REDIRECT_URI:http://longer.zicp.fun:44652/api/auth/wecom/callback}
+  frontend-login-url: ${WECOM_FRONTEND_LOGIN_URL:http://longer.zicp.fun:44652/login}

@@ -1,6 +1,6 @@
 import axios from 'axios'
 import type { AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
-import { ElMessage } from 'element-plus'
+import { toast } from 'vue-sonner'
 import { clearToken, getTokenName, getTokenValue } from '@/utils/auth'
 import type { ApiResult } from '@/api/types'
 
@@ -31,26 +31,26 @@ service.interceptors.response.use(
     }
     if (body.code === 401) {
       clearToken()
-      ElMessage.error(body.message || '登录已失效，请重新登录')
+      toast.error(body.message || '登录已失效，请重新登录')
       if (window.location.pathname !== '/login') {
         window.location.assign('/login')
       }
       return Promise.reject(new Error(body.message || 'Unauthorized'))
     }
-    ElMessage.error(body.message || '请求失败')
+    toast.error(body.message || '请求失败')
     return Promise.reject(new Error(body.message || 'Request failed'))
   },
   (error) => {
     const status = error?.response?.status as number | undefined
     if (status === 401) {
       clearToken()
-      ElMessage.error('登录已失效，请重新登录')
+      toast.error('登录已失效，请重新登录')
       if (window.location.pathname !== '/login') {
         window.location.assign('/login')
       }
     } else {
       const message = error?.response?.data?.message || error?.message || '网络异常'
-      ElMessage.error(message)
+      toast.error(message)
     }
     return Promise.reject(error)
   },

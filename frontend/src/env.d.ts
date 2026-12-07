@@ -8,3 +8,17 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+interface WwLoginOptions {
+  id: string
+  appid: string
+  agentid: string
+  redirect_uri: string
+  state?: string
+  href?: string
+  lang?: string
+}
+
+interface Window {
+  WwLogin?: new (options: WwLoginOptions) => object
+}

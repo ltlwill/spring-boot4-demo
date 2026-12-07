@@ -24,6 +24,11 @@ public class SaTokenConfig implements WebMvcConfigurer {
     private static final String[] WHITE_LIST = {
             "/auth/login",
             "/auth/logout",
+            // 企业微信扫码登录：状态查询、二维码参数、回调、一次性凭证换取令牌
+            "/auth/wecom/status",
+            "/auth/wecom/qr-config",
+            "/auth/wecom/callback",
+            "/auth/wecom/exchange",
             // Swagger / OpenAPI 文档相关
             "/swagger-ui.html",
             "/swagger-ui/**",

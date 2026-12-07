@@ -15,6 +15,12 @@ export interface PageQuery {
   size: number
 }
 
+export interface UserPageQuery extends PageQuery {
+  username?: string
+  nickname?: string
+  status?: number
+}
+
 export interface PageResult<T> {
   records: T[]
   total: number
@@ -23,7 +29,7 @@ export interface PageResult<T> {
   pages: number
 }
 
-export function pageUsersApi(params: PageQuery): Promise<PageResult<SysUser>> {
+export function pageUsersApi(params: UserPageQuery): Promise<PageResult<SysUser>> {
   return http.get<PageResult<SysUser>>('/users/page', { ...params })
 }
 

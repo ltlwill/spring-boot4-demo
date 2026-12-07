@@ -1,22 +1,36 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, Expand, Fold, SwitchButton } from '@element-plus/icons-vue'
+import { toast } from 'vue-sonner'
+import {
+  ChevronDown,
+  Home,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Users,
+} from 'lucide-vue-next'
 import { constantRoutes } from '@/router/routes'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
+import { confirm } from '@/composables/confirm'
 
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const userStore = useUserStore()
 
+const iconMap: Record<string, Component> = {
+  home: Home,
+  users: Users,
+}
+
 interface MenuItem {
   path: string
   title: string
-  icon?: string
+  icon?: Component
 }
 
 const menus = computed<MenuItem[]>(() => {
@@ -29,167 +43,103 @@ const menus = computed<MenuItem[]>(() => {
     .map((child) => ({
       path: `/${child.path}`,
       title: child.meta?.title ?? String(child.name ?? child.path),
-      icon: child.meta?.icon,
+      icon: child.meta?.icon ? iconMap[child.meta.icon] : undefined,
     }))
 })
 
 const currentTitle = computed(() => route.meta.title ?? '')
 const avatarText = computed(() => String(userStore.loginId ?? 'U').charAt(0).toUpperCase())
 
-async function onCommand(command: string): Promise<void> {
-  if (command !== 'logout') {
-    return
-  }
-  try {
-    await ElMessageBox.confirm('确定要退出登录吗？', '提示', { type: 'warning' })
-  } catch {
+async function onLogout(): Promise<void> {
+  const ok = await confirm('确定要退出登录吗？', { title: '退出登录' })
+  if (!ok) {
     return
   }
   await userStore.logout()
-  ElMessage.success('已退出登录')
+  toast.success('已退出登录')
   await router.replace('/login')
 }
 </script>
 
 <template>
-  <el-container class="layout">
-    <el-aside :width="appStore.sidebarCollapsed ? '64px' : '220px'" class="aside">
-      <div class="logo">
-        {{ appStore.sidebarCollapsed ? 'SB4' : 'Spring Boot 4' }}
-      </div>
-      <el-menu
-        :default-active="route.path"
-        :collapse="appStore.sidebarCollapsed"
-        :collapse-transition="false"
-        router
-        class="menu"
+  <div class="flex h-screen bg-base-200">
+    <aside
+      class="flex shrink-0 flex-col overflow-hidden bg-neutral text-neutral-content transition-[width] duration-200"
+      :class="appStore.sidebarCollapsed ? 'w-16' : 'w-56'"
+    >
+      <div
+        class="flex h-14 shrink-0 items-center justify-center border-b border-white/10 text-base font-semibold whitespace-nowrap"
       >
-        <el-menu-item v-for="menu in menus" :key="menu.path" :index="menu.path">
-          <el-icon v-if="menu.icon"><component :is="menu.icon" /></el-icon>
-          <template #title>{{ menu.title }}</template>
-        </el-menu-item>
-      </el-menu>
-    </el-aside>
+        {{ appStore.sidebarCollapsed ? 'XXXX' : 'XXXX管理后台' }}
+      </div>
 
-    <el-container>
-      <el-header class="header">
-        <div class="header-left">
-          <el-icon class="collapse-btn" @click="appStore.toggleSidebar()">
-            <Fold v-if="!appStore.sidebarCollapsed" />
-            <Expand v-else />
-          </el-icon>
-          <el-breadcrumb separator="/">
-            <el-breadcrumb-item :to="{ path: '/dashboard' }">首页</el-breadcrumb-item>
-            <el-breadcrumb-item v-if="currentTitle && currentTitle !== '首页'">
-              {{ currentTitle }}
-            </el-breadcrumb-item>
-          </el-breadcrumb>
+      <ul class="menu w-full gap-1 p-2">
+        <li v-for="menu in menus" :key="menu.path">
+          <router-link
+            :to="menu.path"
+            :title="menu.title"
+            :class="[
+              'flex items-center gap-3',
+              route.path === menu.path ? 'menu-active' : 'text-neutral-content/70',
+              appStore.sidebarCollapsed ? 'justify-center' : '',
+            ]"
+          >
+            <component :is="menu.icon" v-if="menu.icon" class="size-5 shrink-0" />
+            <span v-if="!appStore.sidebarCollapsed">{{ menu.title }}</span>
+          </router-link>
+        </li>
+      </ul>
+    </aside>
+
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header class="navbar h-14 min-h-0 shrink-0 border-b border-base-300 bg-base-100 px-4">
+        <div class="flex flex-1 items-center gap-3">
+          <button
+            class="btn btn-square btn-ghost btn-sm"
+            :aria-label="appStore.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
+            @click="appStore.toggleSidebar()"
+          >
+            <PanelLeftOpen v-if="appStore.sidebarCollapsed" class="size-5" />
+            <PanelLeftClose v-else class="size-5" />
+          </button>
+          <div class="breadcrumbs text-sm">
+            <ul>
+              <li>
+                <router-link to="/dashboard">首页</router-link>
+              </li>
+              <li v-if="currentTitle && currentTitle !== '首页'">{{ currentTitle }}</li>
+            </ul>
+          </div>
         </div>
 
-        <el-dropdown @command="onCommand">
-          <span class="user-info">
-            <el-avatar :size="28">{{ avatarText }}</el-avatar>
-            <span class="username">{{ userStore.loginId ?? '未登录' }}</span>
-            <el-icon><ArrowDown /></el-icon>
-          </span>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="logout">
-                <el-icon><SwitchButton /></el-icon>
-                退出登录
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
-      </el-header>
+        <div class="flex-none">
+          <details class="dropdown dropdown-end">
+            <summary
+              class="flex cursor-pointer list-none items-center gap-2 rounded-btn px-2 py-1 hover:bg-base-200"
+            >
+              <div class="avatar avatar-placeholder">
+                <div class="w-8 rounded-full bg-primary text-primary-content">
+                  <span class="text-sm">{{ avatarText }}</span>
+                </div>
+              </div>
+              <span class="text-sm">{{ userStore.loginId ?? '未登录' }}</span>
+              <ChevronDown class="size-4" />
+            </summary>
+            <ul class="menu dropdown-content z-10 mt-2 w-40 rounded-box bg-base-100 p-2 shadow">
+              <li>
+                <button class="gap-2" @click="onLogout">
+                  <LogOut class="size-4" />
+                  退出登录
+                </button>
+              </li>
+            </ul>
+          </details>
+        </div>
+      </header>
 
-      <el-main class="main">
+      <main class="flex-1 overflow-auto p-4">
         <router-view />
-      </el-main>
-    </el-container>
-  </el-container>
+      </main>
+    </div>
+  </div>
 </template>
-
-<style scoped>
-.layout {
-  height: 100vh;
-}
-
-.aside {
-  background: #001529;
-  transition: width 0.2s ease;
-  overflow: hidden;
-}
-
-.logo {
-  height: 60px;
-  line-height: 60px;
-  text-align: center;
-  color: #fff;
-  font-size: 16px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.menu {
-  border-right: none;
-  background: transparent;
-}
-
-.menu:not(.el-menu--collapse) {
-  width: 220px;
-}
-
-.menu :deep(.el-menu-item) {
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.menu :deep(.el-menu-item.is-active) {
-  color: #fff;
-  background: var(--el-color-primary);
-}
-
-.menu :deep(.el-menu-item:hover) {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: #fff;
-  border-bottom: 1px solid #f0f0f0;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.collapse-btn {
-  font-size: 20px;
-  cursor: pointer;
-}
-
-.user-info {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  outline: none;
-}
-
-.username {
-  font-size: 14px;
-  color: #303133;
-}
-
-.main {
-  background: #f0f2f5;
-  padding: 0;
-  overflow: auto;
-}
-</style>

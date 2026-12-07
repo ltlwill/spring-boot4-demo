@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import { ShieldAlert } from 'lucide-vue-next'
 
 const router = useRouter()
 
@@ -9,21 +10,12 @@ function goHome(): void {
 </script>
 
 <template>
-  <div class="error-page">
-    <el-result icon="warning" title="403" sub-title="抱歉，你没有访问该页面的权限">
-      <template #extra>
-        <el-button type="primary" @click="goHome">返回首页</el-button>
-      </template>
-    </el-result>
+  <div class="flex min-h-screen flex-col items-center justify-center gap-4 bg-base-200 px-6 text-center">
+    <div class="flex size-16 items-center justify-center rounded-2xl bg-warning/15 text-warning">
+      <ShieldAlert class="size-8" />
+    </div>
+    <p class="text-6xl font-black text-base-content">403</p>
+    <p class="text-base-content/60">抱歉，你没有访问该页面的权限</p>
+    <button class="btn btn-primary" @click="goHome">返回首页</button>
   </div>
 </template>
-
-<style scoped>
-.error-page {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100vh;
-  background: #f0f2f5;
-}
-</style>

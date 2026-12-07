@@ -42,6 +42,10 @@ public class SysUser implements Serializable {
     @JsonIgnore
     private String password;
 
+    @Schema(description = "绑定的企业微信成员 UserId")
+    @JsonIgnore
+    private String wecomUserId;
+
     @Schema(description = "状态：1-启用，0-禁用")
     private Integer status;
 

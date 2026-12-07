@@ -18,6 +18,17 @@ export interface UserInfo {
   permissions: string[]
 }
 
+export interface WeComStatus {
+  enabled: boolean
+}
+
+export interface WeComQrConfig {
+  appid: string
+  agentid: string
+  redirectUri: string
+  state: string
+}
+
 export function loginApi(data: LoginParams): Promise<LoginResult> {
   return http.post<LoginResult>('/auth/login', data)
 }
@@ -28,4 +39,16 @@ export function logoutApi(): Promise<void> {
 
 export function getUserInfoApi(): Promise<UserInfo> {
   return http.post<UserInfo>('/auth/info')
+}
+
+export function getWeComStatusApi(): Promise<WeComStatus> {
+  return http.get<WeComStatus>('/auth/wecom/status')
+}
+
+export function exchangeWeComTicketApi(ticket: string): Promise<LoginResult> {
+  return http.get<LoginResult>('/auth/wecom/exchange', { ticket })
+}
+
+export function getWeComQrConfigApi(): Promise<WeComQrConfig> {
+  return http.get<WeComQrConfig>('/auth/wecom/qr-config')
 }

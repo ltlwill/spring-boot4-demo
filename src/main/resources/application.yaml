@@ -23,10 +23,10 @@ spring:
 # Web 容器（Spring Boot 4 内置 Tomcat）
 # -------------------------------------------------------------------
 server:
-  port: 8080
+  port: 18081
   servlet:
     # 统一接口前缀，便于前端/网关/Nginx 统一转发
-    # 访问示例：http://localhost:8080/api/auth/login（dev 端口为 8088），Swagger：/api/swagger-ui.html
+    # 访问示例：http://localhost:8080/api/auth/login（dev 端口为 18081），Swagger：/api/swagger-ui.html
     context-path: /api
   tomcat:
     uri-encoding: UTF-8
@@ -112,3 +112,16 @@ spring.datasource.dynamic:
   p6spy: false
   # 是否开启 seata 分布式事务
   seata: false
+
+# -------------------------------------------------------------------
+# 企业微信扫码登录
+# 说明：secret 为敏感信息，仓库内不出现真实值，通过环境变量注入；
+#       redirect-uri 必须在企业微信后台“企业微信授权登录”中配置为授权回调域。
+# -------------------------------------------------------------------
+wecom:
+  enabled: ${WECOM_ENABLED:false}
+  corp-id: ${WECOM_CORP_ID:}
+  agent-id: ${WECOM_AGENT_ID:}
+  secret: ${WECOM_SECRET:}
+  redirect-uri: ${WECOM_REDIRECT_URI:}
+  frontend-login-url: ${WECOM_FRONTEND_LOGIN_URL:}

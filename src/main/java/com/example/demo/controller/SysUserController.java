@@ -2,7 +2,10 @@ package com.example.demo.controller;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.demo.common.api.R;
 import com.example.demo.entity.SysUser;
@@ -34,13 +37,20 @@ public class SysUserController {
 
     private final SysUserService sysUserService;
 
-    @Operation(summary = "分页查询用户列表")
+    @Operation(summary = "分页查询用户列表", description = "支持按用户名、昵称模糊搜索，按状态过滤")
     @SaCheckPermission("user:list")
     @GetMapping("/page")
     public R<IPage<SysUser>> page(@RequestParam(defaultValue = "1") long current,
-                                  @RequestParam(defaultValue = "10") long size) {
-        Page<SysUser> page = sysUserService.page(new Page<>(current, size));
-        return R.ok(page);
+                                  @RequestParam(defaultValue = "10") long size,
+                                  @RequestParam(required = false) String username,
+                                  @RequestParam(required = false) String nickname,
+                                  @RequestParam(required = false) Integer status) {
+        LambdaQueryWrapper<SysUser> wrapper = Wrappers.<SysUser>lambdaQuery()
+                .like(StrUtil.isNotBlank(username), SysUser::getUsername, StrUtil.trim(username))
+                .like(StrUtil.isNotBlank(nickname), SysUser::getNickname, StrUtil.trim(nickname))
+                .eq(status != null, SysUser::getStatus, status)
+                .orderByDesc(SysUser::getId);
+        return R.ok(sysUserService.page(new Page<>(current, size), wrapper));
     }
 
     @Operation(summary = "根据 ID 查询用户")

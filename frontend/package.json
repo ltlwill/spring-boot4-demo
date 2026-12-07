@@ -9,21 +9,26 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@element-plus/icons-vue": "^2.3.2",
     "axios": "^1.21.0",
+    "daisyui": "^5.8.3",
     "dayjs": "^1.11.23",
-    "element-plus": "^2.14.7",
+    "lucide-vue-next": "^1.0.0",
+    "naive-ui": "^2.45.3",
     "nprogress": "^0.2.0",
     "pinia": "^4.1.0",
+    "vee-validate": "^4.15.1",
     "vue": "^3.5.44",
-    "vue-router": "^5.4.0"
+    "vue-router": "^5.4.0",
+    "vue-sonner": "^2.0.9"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.19.2",
     "@types/nprogress": "^0.2.3",
     "@vitejs/plugin-vue": "^6.0.10",
     "@vue/tsconfig": "^0.9.1",
     "openapi-typescript": "^7.13.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.3.5",
     "vue-tsc": "^3.3.13"

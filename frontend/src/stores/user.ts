@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { getUserInfoApi, loginApi, logoutApi } from '@/api/auth'
-import type { LoginParams } from '@/api/auth'
+import type { LoginParams, LoginResult } from '@/api/auth'
 import { clearToken, getTokenValue, setToken } from '@/utils/auth'
 
 export const useUserStore = defineStore('user', () => {
@@ -10,11 +10,15 @@ export const useUserStore = defineStore('user', () => {
   const roles = ref<string[]>([])
   const permissions = ref<string[]>([])
 
-  async function login(params: LoginParams): Promise<void> {
-    const res = await loginApi(params)
+  function applyLogin(res: LoginResult): void {
     setToken(res.tokenName, res.tokenValue)
     tokenValue.value = res.tokenValue
     loginId.value = res.loginId
+  }
+
+  async function login(params: LoginParams): Promise<void> {
+    const res = await loginApi(params)
+    applyLogin(res)
   }
 
   async function fetchInfo(): Promise<void> {
@@ -49,6 +53,7 @@ export const useUserStore = defineStore('user', () => {
     loginId,
     roles,
     permissions,
+    applyLogin,
     login,
     fetchInfo,
     logout,
