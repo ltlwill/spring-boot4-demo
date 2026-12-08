@@ -1,17 +1,33 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { applyTheme, persistTheme, resolveInitialTheme } from '@/theme'
-import type { Theme } from '@/theme'
+import {
+  applyTheme,
+  persistSidebarStyle,
+  persistTabMode,
+  persistTheme,
+  resolveInitialSidebarStyle,
+  resolveInitialTabMode,
+  resolveInitialTheme,
+} from '@/theme'
+import type { SidebarStyle, TabMode, Theme } from '@/theme'
 
 export const useAppStore = defineStore('app', () => {
   const sidebarCollapsed = ref(false)
   const theme = ref<Theme>(resolveInitialTheme())
+  const sidebarStyle = ref<SidebarStyle>(resolveInitialSidebarStyle())
+  const tabMode = ref<TabMode>(resolveInitialTabMode())
   const isDark = computed(() => theme.value === 'dark')
 
   applyTheme(theme.value)
   watch(theme, (value) => {
     applyTheme(value)
     persistTheme(value)
+  })
+  watch(sidebarStyle, (value) => {
+    persistSidebarStyle(value)
+  })
+  watch(tabMode, (value) => {
+    persistTabMode(value)
   })
 
   function toggleSidebar(): void {
@@ -22,5 +38,23 @@ export const useAppStore = defineStore('app', () => {
     theme.value = theme.value === 'dark' ? 'light' : 'dark'
   }
 
-  return { sidebarCollapsed, toggleSidebar, theme, isDark, toggleTheme }
+  function setSidebarStyle(style: SidebarStyle): void {
+    sidebarStyle.value = style
+  }
+
+  function setTabMode(mode: TabMode): void {
+    tabMode.value = mode
+  }
+
+  return {
+    sidebarCollapsed,
+    toggleSidebar,
+    theme,
+    isDark,
+    toggleTheme,
+    sidebarStyle,
+    setSidebarStyle,
+    tabMode,
+    setTabMode,
+  }
 })

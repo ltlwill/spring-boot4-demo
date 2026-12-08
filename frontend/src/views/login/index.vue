@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
-import { useForm } from 'vee-validate'
 import {
   AlertCircle,
   Database,
@@ -13,9 +12,14 @@ import {
   Smartphone,
   Sparkles,
 } from 'lucide-vue-next'
+import { NButton, NForm, NFormItem, NInput, NSkeleton, NSpin, NTabs, NTabPane } from 'naive-ui'
+import type { FormInst, FormRules } from 'naive-ui'
 import { t } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
+import { logoSrc } from '@/utils/logo'
+import { firstMenuPath, hasMenuRoute } from '@/utils/menu-management'
+import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
 import {
   exchangeWeComTicketApi,
@@ -25,8 +29,12 @@ import {
 
 const router = useRouter()
 const route = useRoute()
+const appStore = useAppStore()
 const userStore = useUserStore()
 const appTitle = computed(() => t('common.appTitle'))
+/** 登录页左侧深色宣传区固定用深底版；移动端品牌区跟随当前主题 */
+const darkPanelLogo = logoSrc(true)
+const themedLogo = computed(() => logoSrc(appStore.isDark))
 
 type LoginMode = 'password' | 'qr'
 
@@ -39,22 +47,22 @@ interface LoginForm {
   password: string
 }
 
-const validationSchema = computed(() => {
-  const usernameRequired = t('user.usernamePlaceholder')
-  const passwordRequired = t('login.passwordPlaceholder')
-  return {
-    username: (value: string) => (value && value.trim() ? true : usernameRequired),
-    password: (value: string) => (value && value.trim() ? true : passwordRequired),
-  }
-})
+const form = reactive<LoginForm>({ username: 'admin', password: '123456' })
+const formRef = ref<FormInst | null>(null)
 
-const { handleSubmit, errors, defineField } = useForm<LoginForm>({
-  initialValues: { username: 'admin', password: '123456' },
-  validationSchema,
-})
+const rules = computed<FormRules>(() => ({
+  username: {
+    trigger: ['input', 'blur'],
+    validator: (_rule, value: string) =>
+      Boolean(value && value.trim()) || new Error(t('user.usernamePlaceholder')),
+  },
+  password: {
+    trigger: ['input', 'blur'],
+    validator: (_rule, value: string) =>
+      Boolean(value && value.trim()) || new Error(t('login.passwordPlaceholder')),
+  },
+}))
 
-const [username] = defineField('username')
-const [password] = defineField('password')
 const loading = ref(false)
 const mode = ref<LoginMode>('qr')
 const statusLoading = ref(true)
@@ -66,10 +74,20 @@ const qrFailure = ref<unknown>(null)
 const qrError = computed(() => qrFailure.value ? resolveQrError(qrFailure.value) : '')
 const qrContainer = ref<HTMLDivElement>()
 
-const onSubmit = handleSubmit(async (values) => {
+const modeTab = computed({
+  get: () => mode.value,
+  set: (value: string | number) => switchMode(value as LoginMode),
+})
+
+const onSubmit = async (): Promise<void> => {
+  try {
+    await formRef.value?.validate()
+  } catch {
+    return
+  }
   loading.value = true
   try {
-    await userStore.login(values)
+    await userStore.login({ ...form })
     await userStore.fetchInfo()
     toast.success(t('login.success'))
     await router.replace(resolveRedirect())
@@ -78,10 +96,15 @@ const onSubmit = handleSubmit(async (values) => {
   } finally {
     loading.value = false
   }
-})
+}
 
 function resolveRedirect(): string {
-  return (route.query.redirect as string) || '/dashboard'
+  const redirect = route.query.redirect
+  if (typeof redirect === 'string' && redirect) return redirect
+  // 首页菜单未授权时登录直接落到第一个可用菜单；一个菜单都没有则进友好提示页
+  return hasMenuRoute(userStore.menus, 'dashboard')
+    ? '/dashboard'
+    : firstMenuPath(userStore.menus) ?? '/no-access'
 }
 
 async function clearWeComQuery(): Promise<void> {
@@ -199,16 +222,18 @@ async function renderQrCode(force = false): Promise<void> {
   }
 }
 
-async function switchMode(next: LoginMode): Promise<void> {
-  if (mode.value === next) {
-    return
+function switchMode(next: LoginMode): void {
+  if (mode.value !== next) {
+    mode.value = next
   }
-  mode.value = next
+}
+
+watch(mode, async (next) => {
   if (next === 'qr') {
     await nextTick()
     await renderQrCode()
   }
-}
+})
 
 onMounted(async () => {
   const ticket = route.query.wecomTicket as string | undefined
@@ -264,11 +289,7 @@ onMounted(async () => {
       <div class="absolute -bottom-48 -left-24 size-[26rem] rounded-full bg-sky-500/10 blur-3xl"></div>
 
       <div class="relative z-10 flex items-center gap-3">
-        <div
-          class="flex size-10 items-center justify-center rounded-xl bg-white/10 text-lg font-bold ring-1 ring-white/20"
-        >
-          XX
-        </div>
+        <img :src="darkPanelLogo" :alt="appTitle" class="size-10 shrink-0 rounded-xl object-cover" />
         <span class="text-lg font-semibold tracking-wide">{{ appTitle }}</span>
       </div>
 
@@ -307,11 +328,7 @@ onMounted(async () => {
       <div class="w-full max-w-sm">
         <div class="mb-10 lg:hidden">
           <div class="flex items-center gap-3">
-            <div
-              class="flex size-10 items-center justify-center rounded-xl bg-primary text-lg font-bold text-primary-content"
-            >
-              XX
-            </div>
+            <img :src="themedLogo" :alt="appTitle" class="size-10 shrink-0 rounded-xl object-cover" />
             <span class="text-lg font-semibold">{{ appTitle }}</span>
           </div>
         </div>
@@ -319,92 +336,49 @@ onMounted(async () => {
         <h2 class="text-2xl font-bold text-base-content">{{ t('login.welcome') }}</h2>
         <p class="mt-2 min-h-10 text-sm text-base-content/60">{{ t('login.chooseMethod') }}</p>
 
-        <div v-if="statusLoading || wecomEnabled" class="mt-6 h-12">
-          <div v-if="statusLoading" class="skeleton h-12 w-full rounded-xl"></div>
-          <div
-            v-else
-            role="tablist"
-            class="tabs tabs-boxed grid h-12 grid-cols-2 rounded-xl bg-base-200 p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              class="tab h-10 gap-2 rounded-lg font-medium transition-colors"
-              :class="mode === 'qr' ? 'bg-base-100 text-base-content shadow-sm' : 'text-base-content/60 hover:text-base-content'"
-              :aria-selected="mode === 'qr'"
-              @click="switchMode('qr')"
-            >
-              <QrCode class="size-4" />
-              {{ t('login.qrTab') }}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="tab h-10 gap-2 rounded-lg font-medium transition-colors"
-              :class="mode === 'password' ? 'bg-base-100 text-base-content shadow-sm' : 'text-base-content/60 hover:text-base-content'"
-              :aria-selected="mode === 'password'"
-              @click="switchMode('password')"
-            >
-              <KeyRound class="size-4" />
-              {{ t('login.passwordTab') }}
-            </button>
-          </div>
+        <div v-if="statusLoading" class="mt-6 h-12">
+          <NSkeleton height="48px" />
         </div>
 
-        <div class="mt-6 grid grid-rows-1" :class="statusLoading || wecomEnabled ? 'min-h-[506px]' : ''">
-          <div v-show="mode === 'password'" class="col-start-1 row-start-1 flex flex-col justify-start">
-            <form class="space-y-5" novalidate @submit.prevent="onSubmit">
-              <div>
-                <label class="mb-2 block text-sm font-medium" for="username">{{ t('user.username') }}</label>
-                <input
-                  id="username"
-                  v-model="username"
-                  type="text"
-                  class="input w-full"
-                  :placeholder="t('user.usernamePlaceholder')"
-                  autocomplete="username"
-                />
-                <p v-if="errors.username" class="mt-1.5 text-xs text-error">{{ errors.username }}</p>
-              </div>
-
-              <div>
-                <label class="mb-2 block text-sm font-medium" for="password">{{ t('login.password') }}</label>
-                <input
-                  id="password"
-                  v-model="password"
-                  type="password"
-                  class="input w-full"
-                  :placeholder="t('login.passwordPlaceholder')"
-                  autocomplete="current-password"
-                />
-                <p v-if="errors.password" class="mt-1.5 text-xs text-error">{{ errors.password }}</p>
-              </div>
-
-              <button class="btn btn-primary w-full" type="submit" :disabled="loading">
-                <span v-if="loading" class="loading loading-spinner loading-sm"></span>
-                {{ loading ? t('login.submitting') : t('login.submit') }}
-              </button>
-            </form>
-
-            <p class="mt-6 text-center text-xs text-base-content/50">{{ t('login.demoAccount') }}</p>
-          </div>
-
-          <div v-show="mode === 'qr'" class="col-start-1 row-start-1 flex flex-col justify-start">
-            <div class="rounded-2xl border border-base-300 bg-base-200/40 p-5">
+        <NTabs
+          v-else
+          v-model:value="modeTab"
+          type="segment"
+          size="large"
+          animated
+          class="login-tabs mt-6"
+          :class="{ 'login-tabs-solo': !wecomEnabled }"
+          :pane-style="wecomEnabled ? { padding: '0', minHeight: '506px' } : { padding: '0' }"
+        >
+          <NTabPane name="qr" display-directive="show">
+            <template #tab>
+              <span class="flex items-center gap-2">
+                <QrCode class="size-4" />
+                {{ t('login.qrTab') }}
+              </span>
+            </template>
+            <div class="rounded-box border border-base-300 bg-base-200/40 p-5">
               <div class="flex min-h-[300px] items-center justify-center">
                 <div v-if="qrLoading" class="flex flex-col items-center gap-3 text-sm text-base-content/60">
-                  <span class="loading loading-spinner loading-md text-primary"></span>
+                  <NSpin size="medium" />
                   {{ t('login.qrLoading') }}
                 </div>
                 <div v-else-if="qrError" class="flex flex-col items-center gap-3 px-4 text-center">
                   <AlertCircle class="size-8 text-error" />
                   <p class="text-sm text-base-content/70">{{ qrError }}</p>
-                  <button type="button" class="btn btn-sm btn-outline gap-2" @click="renderQrCode(true)">
-                    <RefreshCw class="size-4" />
+                  <NButton size="small" secondary @click="renderQrCode(true)">
+                    <template #icon>
+                      <RefreshCw class="size-4" />
+                    </template>
                     {{ t('login.qrRetry') }}
-                  </button>
+                  </NButton>
                 </div>
-                <div v-show="!qrLoading && !qrError" :id="QR_CONTAINER_ID" ref="qrContainer" class="w-full text-center"></div>
+                <div
+                  v-show="!qrLoading && !qrError"
+                  :id="QR_CONTAINER_ID"
+                  ref="qrContainer"
+                  class="w-full text-center"
+                ></div>
               </div>
 
               <div class="mt-4 flex items-center justify-center gap-2 text-xs text-base-content/50">
@@ -412,25 +386,81 @@ onMounted(async () => {
                 {{ t('login.qrHint') }}
               </div>
               <div class="mt-2 flex items-center justify-center">
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs gap-1.5"
-                  :disabled="qrLoading"
-                  @click="renderQrCode(true)"
-                >
-                  <RefreshCw class="size-3.5" :class="{ 'animate-spin': qrLoading }" />
+                <NButton text size="tiny" :disabled="qrLoading" @click="renderQrCode(true)">
+                  <template #icon>
+                    <RefreshCw class="size-3.5" :class="{ 'animate-spin': qrLoading }" />
+                  </template>
                   {{ t('login.qrRefresh') }}
-                </button>
+                </NButton>
               </div>
             </div>
-          </div>
-        </div>
+          </NTabPane>
+
+          <NTabPane name="password" display-directive="show">
+            <template #tab>
+              <span class="flex items-center gap-2">
+                <KeyRound class="size-4" />
+                {{ t('login.passwordTab') }}
+              </span>
+            </template>
+            <div class="flex flex-col justify-start">
+              <NForm
+                ref="formRef"
+                class="login-form"
+                :model="form"
+                :rules="rules"
+                label-placement="top"
+                @submit.prevent="onSubmit"
+              >
+                <NFormItem :label="t('user.username')" path="username">
+                  <NInput
+                    v-model:value="form.username"
+                    :placeholder="t('user.usernamePlaceholder')"
+                    autocomplete="username"
+                  />
+                </NFormItem>
+                <NFormItem :label="t('login.password')" path="password">
+                  <NInput
+                    v-model:value="form.password"
+                    type="password"
+                    show-password-on="click"
+                    :placeholder="t('login.passwordPlaceholder')"
+                    autocomplete="current-password"
+                  />
+                </NFormItem>
+                <NButton type="primary" block size="large" :loading="loading" attr-type="submit">
+                  {{ loading ? t('login.submitting') : t('login.submit') }}
+                </NButton>
+              </NForm>
+
+              <p class="mt-6 text-center text-xs text-base-content/50">{{ t('login.demoAccount') }}</p>
+            </div>
+          </NTabPane>
+        </NTabs>
       </div>
 
       <div v-if="exchanging" class="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-base-100/90 backdrop-blur-sm">
-        <span class="loading loading-spinner loading-lg text-primary"></span>
+        <NSpin size="large" />
         <p class="text-sm text-base-content/60">{{ t('login.wecomPending') }}</p>
       </div>
     </section>
   </div>
 </template>
+
+<style scoped>
+.login-tabs :deep(.n-tabs-nav) {
+  cursor: pointer;
+}
+
+.login-tabs-solo :deep(.n-tabs-nav) {
+  display: none;
+}
+
+.login-form :deep(.n-form-item:not(:first-child)) {
+  margin-top: 16px;
+}
+
+.login-form :deep(.n-form-item:last-of-type) {
+  margin-bottom: 20px;
+}
+</style>

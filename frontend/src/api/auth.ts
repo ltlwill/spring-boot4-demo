@@ -1,4 +1,5 @@
 import { http } from '@/utils/request'
+import type { SysMenu } from './menu'
 
 export interface LoginParams {
   username: string
@@ -13,9 +14,12 @@ export interface LoginResult {
 
 export interface UserInfo {
   loginId: string | number
+  username?: string | null
+  nickname?: string | null
   tokenValue: string
   roles: string[]
   permissions: string[]
+  menus: SysMenu[]
 }
 
 export interface WeComStatus {

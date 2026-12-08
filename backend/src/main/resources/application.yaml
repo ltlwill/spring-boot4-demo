@@ -125,3 +125,5 @@ wecom:
   secret: ${WECOM_SECRET:}
   redirect-uri: ${WECOM_REDIRECT_URI:}
   frontend-login-url: ${WECOM_FRONTEND_LOGIN_URL:}
+  # redirect-uri: ${WECOM_REDIRECT_URI:http://127.0.0.1:18081/api/auth/wecom/callback}
+  # frontend-login-url: ${WECOM_FRONTEND_LOGIN_URL:http://localhost:5174/login}

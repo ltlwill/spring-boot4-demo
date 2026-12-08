@@ -19,9 +19,9 @@ spring:
       datasource:
         # 主库：MySQL
         master:
-          url: jdbc:mysql://127.0.0.1:3306/ai_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-          username: ai
-          password: Ai@2025@1128
+          url: jdbc:mysql://127.0.0.1:3306/adm_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+          username: adm
+          password: adm@666...
           driver-class-name: com.mysql.cj.jdbc.Driver
         # 从库/第二数据源：PostgreSQL（演示多数据源，可按需修改或删除）
         # slave:
@@ -93,7 +93,7 @@ wecom:
   enabled: true
   corp-id: ${WECOM_CORP_ID:wwe2f742a01cd60e34}
   agent-id: ${WECOM_AGENT_ID:1000004}
-  secret: ${WECOM_SECRET:}
+  secret: ${WECOM_SECRET:UHNfujwCCJUshuAYeaR_acpFu8BBwIC8Kx326aCXzqc}
   # redirect-uri: ${WECOM_REDIRECT_URI:http://127.0.0.1:18081/api/auth/wecom/callback}
   # frontend-login-url: ${WECOM_FRONTEND_LOGIN_URL:http://localhost:5174/login}
   redirect-uri: ${WECOM_REDIRECT_URI:http://longer.zicp.fun:44652/api/auth/wecom/callback}

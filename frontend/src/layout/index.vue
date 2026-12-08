@@ -1,58 +1,387 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { RouteRecordRaw } from 'vue-router'
 import { toast } from 'vue-sonner'
 import {
+  Check,
   ChevronDown,
-  Home,
+  ChevronsLeft,
+  ChevronsRight,
+  CircleX,
+  ListX,
   LogOut,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  RotateCw,
   Sun,
-  Users,
+  X,
 } from 'lucide-vue-next'
-import { constantRoutes } from '@/router/routes'
+import { NDropdown } from 'naive-ui'
+import type { DropdownOption } from 'naive-ui'
+import { logoSrc } from '@/utils/logo'
+import { menuIconMap } from '@/utils/menu-icons'
+import { menuDisplayName } from '@/utils/menu-display'
+import { menuTrail, hasMenuRoute } from '@/utils/menu-management'
+import { cacheNameOfPath } from '@/utils/page-cache'
+import { pagePaths } from '@/router/page-modules'
+import type { SysMenu } from '@/api/menu'
 import { useAppStore } from '@/stores/app'
+import { useTabsStore } from '@/stores/tabs'
+import type { PageTab } from '@/stores/tabs'
 import { useUserStore } from '@/stores/user'
 import { confirm } from '@/composables/confirm'
-import { t } from '@/i18n'
+import { resolveTitle, t } from '@/i18n'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
+import SidebarMenu from '@/components/SidebarMenu.vue'
+import type { SidebarNode } from '@/components/SidebarMenu.vue'
 
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const userStore = useUserStore()
 
-const iconMap: Record<string, Component> = {
-  home: Home,
-  users: Users,
+const iconMap: Record<string, Component> = menuIconMap
+
+function menuTitle(menu: SysMenu): string {
+  return menuDisplayName(menu)
 }
 
-interface MenuItem {
-  path: string
-  title: string
-  icon?: Component
+function buildSidebarNodes(list: SysMenu[]): SidebarNode[] {
+  return list
+    .filter((menu) => menu.visible === 1 && menu.status === 1)
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((menu): SidebarNode | null => {
+      const icon = menu.icon ? iconMap[menu.icon] : undefined
+      if (menu.menuType === 2) {
+        if (!menu.routePath) {
+          return null
+        }
+        return { id: menu.id, path: `/${menu.routePath}`, title: menuTitle(menu), icon }
+      }
+      if (menu.menuType === 4) {
+        if (!menu.routePath) {
+          return null
+        }
+        return { id: menu.id, path: `/ext/${menu.id}`, title: menuTitle(menu), icon }
+      }
+      const children = buildSidebarNodes(menu.children ?? [])
+      if (menu.menuType !== 1 || children.length === 0) {
+        return null
+      }
+      return { id: menu.id, title: menuTitle(menu), icon, children }
+    })
+    .filter((node): node is SidebarNode => node !== null)
 }
 
-const menus = computed<MenuItem[]>(() => {
-  const layout = constantRoutes.find((item) => item.path === '/') as
-    | { children?: RouteRecordRaw[] }
-    | undefined
-  const children = layout?.children ?? []
-  return children
-    .filter((child) => child.meta?.hidden !== true)
-    .map((child) => ({
-      path: `/${child.path}`,
-      title: child.meta?.titleKey ? t(child.meta.titleKey) : String(child.name ?? child.path),
-      icon: child.meta?.icon ? iconMap[child.meta.icon] : undefined,
+const menus = computed(() => buildSidebarNodes(userStore.menus))
+
+const currentTitle = computed(() => {
+  return resolveTitle(route.meta.titleKey, route.meta.title, route.meta.titleEn)
+})
+interface Crumb {
+  label: string
+  path?: string
+}
+
+/** 面包屑按菜单树的祖先链生成；静态或未知路由回退为 首页 > 当前标题 */
+const breadcrumbs = computed<Crumb[]>(() => {
+  if (route.path === '/dashboard') return [{ label: t('menu.dashboard'), path: '/dashboard' }]
+  const menuId = typeof route.name === 'string' ? /^menu-(\d+)$/.exec(route.name) : null
+  const trail = menuId ? menuTrail(userStore.menus, Number(menuId[1])) : []
+  if (trail.length) {
+    return trail.map((menu, index) => ({
+      label: menuTitle(menu),
+      path: index < trail.length - 1 && menu.menuType === 2 && menu.routePath
+        ? `/${menu.routePath}`
+        : undefined,
     }))
+  }
+  return currentTitle.value
+    ? [{ label: t('menu.dashboard'), path: '/dashboard' }, { label: currentTitle.value }]
+    : []
+})
+const avatarLabel = computed(() => userStore.displayName || String(userStore.loginId ?? t('layout.notLoggedIn')))
+const avatarText = computed(() => (userStore.displayName || String(userStore.loginId ?? 'U')).charAt(0).toUpperCase())
+
+/** 暗色主题固定面板色；浅色主题下由用户选择深色或浅色侧边栏 */
+const panelSidebar = computed(() => appStore.isDark || appStore.sidebarStyle === 'light')
+const sidebarIsLight = computed(() => !appStore.isDark && appStore.sidebarStyle === 'light')
+const sidebarLogo = computed(() => logoSrc(!sidebarIsLight.value))
+
+function checkIcon(active: boolean): (() => ReturnType<typeof h>) | undefined {
+  return active ? () => h(Check, { size: 16 }) : undefined
+}
+
+const avatarMenuOptions = computed<DropdownOption[]>(() => [
+  {
+    type: 'group',
+    key: 'sidebar-group',
+    label: appStore.isDark
+      ? `${t('layout.sidebarStyle')} · ${t('layout.sidebarFixedDark')}`
+      : t('layout.sidebarStyle'),
+    children: [
+      {
+        key: 'sidebar-dark',
+        label: t('layout.sidebarDark'),
+        disabled: appStore.isDark,
+        icon: checkIcon(!appStore.isDark && appStore.sidebarStyle === 'dark'),
+      },
+      {
+        key: 'sidebar-light',
+        label: t('layout.sidebarLight'),
+        disabled: appStore.isDark,
+        icon: checkIcon(!appStore.isDark && appStore.sidebarStyle === 'light'),
+      },
+    ],
+  },
+  {
+    type: 'group',
+    key: 'tab-group',
+    label: t('layout.tabMode'),
+    children: [
+      { key: 'tab-single', label: t('layout.tabSingle'), icon: checkIcon(appStore.tabMode === 'single') },
+      { key: 'tab-multi', label: t('layout.tabMulti'), icon: checkIcon(appStore.tabMode === 'multi') },
+    ],
+  },
+  { type: 'divider', key: 'divider' },
+  { key: 'logout', label: t('layout.logout'), icon: () => h(LogOut, { size: 16 }) },
+])
+
+function onAvatarSelect(key: string): void {
+  switch (key) {
+    case 'sidebar-dark':
+      chooseSidebarStyle('dark')
+      break
+    case 'sidebar-light':
+      chooseSidebarStyle('light')
+      break
+    case 'tab-single':
+      chooseTabMode('single')
+      break
+    case 'tab-multi':
+      chooseTabMode('multi')
+      break
+    case 'logout':
+      void onLogout()
+      break
+  }
+}
+
+function chooseSidebarStyle(style: 'dark' | 'light'): void {
+  if (appStore.isDark) {
+    return
+  }
+  appStore.setSidebarStyle(style)
+}
+
+const tabsStore = useTabsStore()
+// 布局重新挂载（如会话过期后重新登录）时不保留上一会话的标签
+tabsStore.reset()
+
+const DASHBOARD_TAB = { path: '/dashboard', titleKey: 'menu.dashboard', fixed: true } as const
+
+function currentPageTab(): PageTab | null {
+  if (!route.matched.some((record) => record.path === '/')) {
+    return null
+  }
+  if (!route.meta.titleKey && !route.meta.title) {
+    return null
+  }
+  return {
+    path: route.path,
+    titleKey: route.meta.titleKey,
+    title: route.meta.title,
+    titleEn: route.meta.titleEn,
+    fixed: route.path === DASHBOARD_TAB.path,
+  }
+}
+
+function tabLabel(tab: PageTab): string {
+  return resolveTitle(tab.titleKey, tab.title, tab.titleEn)
+}
+
+watch(
+  () => [appStore.tabMode, route.path] as const,
+  () => {
+    if (appStore.tabMode !== 'multi') {
+      tabsStore.reset()
+      return
+    }
+    if (tabsStore.tabs.length === 0 && hasMenuRoute(userStore.menus, 'dashboard')) {
+      tabsStore.open(DASHBOARD_TAB)
+    }
+    const tab = currentPageTab()
+    if (tab) {
+      tabsStore.open(tab)
+    }
+  },
+  { immediate: true },
+)
+
+function chooseTabMode(mode: 'single' | 'multi'): void {
+  appStore.setTabMode(mode)
+}
+
+function closeTab(tab: PageTab): void {
+  const index = tabsStore.tabs.findIndex((item) => item.path === tab.path)
+  if (index === -1 || tab.fixed) {
+    return
+  }
+  const closingActive = route.path === tab.path
+  tabsStore.close(tab.path)
+  if (closingActive) {
+    const next = tabsStore.tabs[index - 1] ?? tabsStore.tabs[0]
+    if (next) {
+      void router.push(next.path)
+    }
+  }
+}
+
+// 页签右键菜单
+interface TabMenuState {
+  x: number
+  y: number
+  tab: PageTab
+}
+
+/**
+ * 多标签模式下按路由缓存页面实例：切回已打开的标签时保留筛选、分页与已加载数据。
+ * 缓存名单跟随页签列表，关闭页签即淘汰对应缓存；只有登记过的页面路由进入名单。
+ */
+const keepAliveEnabled = computed(() => appStore.tabMode === 'multi')
+const keepAliveSuspended = ref<string[]>([])
+const pageRefreshKeys = ref<Record<string, number>>({})
+
+const keepAliveNames = computed<string[]>(() => {
+  if (!keepAliveEnabled.value) {
+    return []
+  }
+  return tabsStore.tabs
+    .map((tab) => cacheNameOfPath(tab.path, pagePaths))
+    .filter(
+      (name): name is string => Boolean(name) && !keepAliveSuspended.value.includes(name as string),
+    )
 })
 
-const currentTitle = computed(() => route.meta.titleKey ? t(route.meta.titleKey) : '')
-const avatarText = computed(() => String(userStore.loginId ?? 'U').charAt(0).toUpperCase())
+function pageRefreshKey(path: string): number {
+  return pageRefreshKeys.value[path] ?? 0
+}
+
+const tabMenu = ref<TabMenuState | null>(null)
+const MENU_WIDTH = 216
+const MENU_HEIGHT = 244
+
+function openTabMenu(event: MouseEvent, tab: PageTab): void {
+  tabMenu.value = {
+    x: Math.max(8, Math.min(event.clientX, window.innerWidth - MENU_WIDTH - 8)),
+    y: Math.max(8, Math.min(event.clientY, window.innerHeight - MENU_HEIGHT - 8)),
+    tab,
+  }
+}
+
+function hideTabMenu(): void {
+  tabMenu.value = null
+}
+
+onMounted(() => {
+  document.addEventListener('click', hideTabMenu)
+  document.addEventListener('keydown', onTabMenuKeydown)
+  window.addEventListener('scroll', hideTabMenu, true)
+  window.addEventListener('resize', hideTabMenu)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', hideTabMenu)
+  document.removeEventListener('keydown', onTabMenuKeydown)
+  window.removeEventListener('scroll', hideTabMenu, true)
+  window.removeEventListener('resize', hideTabMenu)
+})
+
+function onTabMenuKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    hideTabMenu()
+  }
+}
+
+const tabMenuIndex = computed(() => {
+  if (!tabMenu.value) {
+    return -1
+  }
+  return tabsStore.tabs.findIndex((item) => item.path === tabMenu.value?.tab.path)
+})
+const canCloseMenuTab = computed(() => Boolean(tabMenu.value && !tabMenu.value.tab.fixed))
+const canCloseMenuRight = computed(() =>
+  tabsStore.tabs.slice(tabMenuIndex.value + 1).some((item) => !item.fixed),
+)
+const canCloseMenuLeft = computed(() =>
+  tabMenuIndex.value > 0 && tabsStore.tabs.slice(0, tabMenuIndex.value).some((item) => !item.fixed),
+)
+const canCloseMenuOthers = computed(() =>
+  tabsStore.tabs.some((item, index) => index !== tabMenuIndex.value && !item.fixed),
+)
+const canCloseMenuAll = computed(() => tabsStore.tabs.some((item) => !item.fixed))
+
+/** 批量关闭后若当前页签已被移除，回到右键页签或末尾的可选页签 */
+function ensureActiveTab(preferredPath?: string): void {
+  if (tabsStore.tabs.some((item) => item.path === route.path)) {
+    return
+  }
+  const preferred = preferredPath
+    ? tabsStore.tabs.find((item) => item.path === preferredPath)
+    : undefined
+  const next = preferred ?? tabsStore.tabs[tabsStore.tabs.length - 1]
+  if (next) {
+    void router.push(next.path)
+  }
+}
+
+async function refreshMenuTab(tab: PageTab): Promise<void> {
+  hideTabMenu()
+  if (route.path !== tab.path) {
+    await router.push(tab.path)
+  }
+  const cacheName = cacheNameOfPath(tab.path, pagePaths)
+  if (keepAliveEnabled.value && cacheName) {
+    // 先从缓存名单摘除并等待裁剪，再换 key 重挂，避免旧实例残留在 keep-alive 缓存里
+    keepAliveSuspended.value = [...keepAliveSuspended.value, cacheName]
+    await nextTick()
+  }
+  pageRefreshKeys.value[tab.path] = pageRefreshKey(tab.path) + 1
+  if (cacheName) {
+    keepAliveSuspended.value = keepAliveSuspended.value.filter((item) => item !== cacheName)
+  }
+}
+
+function closeMenuTab(tab: PageTab): void {
+  hideTabMenu()
+  closeTab(tab)
+}
+
+function closeMenuRight(tab: PageTab): void {
+  hideTabMenu()
+  tabsStore.closeRight(tab.path)
+  ensureActiveTab(tab.path)
+}
+
+function closeMenuLeft(tab: PageTab): void {
+  hideTabMenu()
+  tabsStore.closeLeft(tab.path)
+  ensureActiveTab(tab.path)
+}
+
+function closeMenuOthers(tab: PageTab): void {
+  hideTabMenu()
+  tabsStore.closeOthers(tab.path)
+  ensureActiveTab(tab.path)
+}
+
+function closeMenuAll(): void {
+  hideTabMenu()
+  tabsStore.closeAll()
+  ensureActiveTab()
+}
 
 async function onLogout(): Promise<void> {
   const ok = await confirm(t('layout.logoutConfirm'), { title: t('layout.logout') })
@@ -60,6 +389,7 @@ async function onLogout(): Promise<void> {
     return
   }
   await userStore.logout()
+  tabsStore.reset()
   toast.success(t('layout.loggedOut'))
   await router.replace('/login')
 }
@@ -68,31 +398,39 @@ async function onLogout(): Promise<void> {
 <template>
   <div class="flex h-screen bg-base-200">
     <aside
-      class="flex shrink-0 flex-col overflow-hidden bg-neutral text-neutral-content transition-[width] duration-200"
-      :class="appStore.sidebarCollapsed ? 'w-16' : 'w-56'"
+      class="app-sidebar flex shrink-0 flex-col overflow-hidden transition-[width] duration-200"
+      :class="[
+        appStore.sidebarCollapsed ? 'w-16' : 'w-56',
+        panelSidebar
+          ? 'border-r border-base-300 bg-base-100 text-base-content'
+          : 'bg-neutral text-neutral-content',
+        appStore.sidebarStyle === 'light' && !appStore.isDark ? 'app-sidebar-light' : '',
+      ]"
     >
       <div
-        class="flex h-14 shrink-0 items-center justify-center border-b border-white/10 text-base font-semibold whitespace-nowrap"
+        class="flex h-14 shrink-0 items-center border-b whitespace-nowrap"
+        :class="[
+          panelSidebar ? 'border-base-300' : 'border-white/10',
+          appStore.sidebarCollapsed ? 'justify-center' : 'gap-2.5 px-4',
+        ]"
       >
-        {{ appStore.sidebarCollapsed ? 'XXXX' : t('common.appTitle') }}
+        <img
+          :src="sidebarLogo"
+          :alt="t('common.appTitle')"
+          class="size-8 shrink-0 rounded-lg object-cover"
+        />
+        <span v-if="!appStore.sidebarCollapsed" class="min-w-0 truncate text-base font-semibold">
+          {{ t('common.appTitle') }}
+        </span>
       </div>
 
-      <ul class="menu w-full gap-1 p-2">
-        <li v-for="menu in menus" :key="menu.path">
-          <router-link
-            :to="menu.path"
-            :title="menu.title"
-            :class="[
-              'flex items-center gap-3',
-              route.path === menu.path ? 'menu-active' : 'text-neutral-content/70',
-              appStore.sidebarCollapsed ? 'justify-center' : '',
-            ]"
-          >
-            <component :is="menu.icon" v-if="menu.icon" class="size-5 shrink-0" />
-            <span v-if="!appStore.sidebarCollapsed">{{ menu.title }}</span>
-          </router-link>
-        </li>
-      </ul>
+      <div class="app-sidebar-scroll min-h-0 flex-1 overflow-y-auto">
+        <SidebarMenu
+          :nodes="menus"
+          :collapsed="appStore.sidebarCollapsed"
+          :panel-sidebar="panelSidebar"
+        />
+      </div>
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
@@ -108,10 +446,10 @@ async function onLogout(): Promise<void> {
           </button>
           <div class="breadcrumbs text-sm">
             <ul>
-              <li>
-                <router-link to="/dashboard">{{ t('menu.dashboard') }}</router-link>
+              <li v-for="(crumb, index) in breadcrumbs" :key="`${crumb.label}-${index}`">
+                <router-link v-if="crumb.path" :to="crumb.path">{{ crumb.label }}</router-link>
+                <span v-else>{{ crumb.label }}</span>
               </li>
-              <li v-if="currentTitle && route.meta.titleKey !== 'menu.dashboard'">{{ currentTitle }}</li>
             </ul>
           </div>
         </div>
@@ -126,33 +464,145 @@ async function onLogout(): Promise<void> {
             <Sun v-if="appStore.isDark" class="size-5" />
             <Moon v-else class="size-5" />
           </button>
-          <details class="dropdown dropdown-end">
-            <summary
-              class="flex cursor-pointer list-none items-center gap-2 rounded-btn px-2 py-1 hover:bg-base-200"
+          <NDropdown trigger="click" placement="bottom-end" :options="avatarMenuOptions" @select="onAvatarSelect">
+            <button
+              type="button"
+              class="flex cursor-pointer items-center gap-2 rounded-btn px-2 py-1 hover:bg-base-200"
+              :aria-label="avatarLabel"
             >
               <div class="avatar avatar-placeholder">
                 <div class="w-8 rounded-full bg-primary text-primary-content">
                   <span class="text-sm">{{ avatarText }}</span>
                 </div>
               </div>
-              <span class="text-sm">{{ userStore.loginId ?? t('layout.notLoggedIn') }}</span>
+              <span class="text-sm">{{ avatarLabel }}</span>
               <ChevronDown class="size-4" />
-            </summary>
-            <ul class="menu dropdown-content z-10 mt-2 w-40 rounded-box bg-base-100 p-2 shadow">
-              <li>
-                <button class="gap-2" @click="onLogout">
-                  <LogOut class="size-4" />
-                  {{ t('layout.logout') }}
-                </button>
-              </li>
-            </ul>
-          </details>
+            </button>
+          </NDropdown>
         </div>
       </header>
 
+      <div
+        v-if="appStore.tabMode === 'multi'"
+        role="tablist"
+        class="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-base-300 bg-base-100 px-2"
+      >
+        <button
+          v-for="tab in tabsStore.tabs"
+          :key="tab.path"
+          type="button"
+          role="tab"
+          class="flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm transition-colors"
+          :class="
+            route.path === tab.path
+              ? 'bg-base-200 font-medium text-base-content'
+              : 'text-base-content/70 hover:bg-base-200/60 hover:text-base-content'
+          "
+          :aria-selected="route.path === tab.path"
+          @click="router.push(tab.path)"
+          @contextmenu.prevent="openTabMenu($event, tab)"
+        >
+          {{ tabLabel(tab) }}
+          <span
+            v-if="!tab.fixed"
+            role="button"
+            tabindex="0"
+            class="cursor-pointer rounded p-0.5 text-base-content/50 hover:bg-base-content/10 hover:text-base-content"
+            :aria-label="`${t('layout.closeTab')}: ${tabLabel(tab)}`"
+            @click.stop="closeTab(tab)"
+            @keydown.enter.stop="closeTab(tab)"
+          >
+            <X class="size-3.5" />
+          </span>
+        </button>
+      </div>
+
       <main class="flex-1 overflow-auto p-4">
-        <router-view />
+        <router-view v-slot="{ Component: PageComponent, route: tabRoute }">
+          <keep-alive v-if="keepAliveEnabled" :include="keepAliveNames" :max="20">
+            <component
+              :is="PageComponent"
+              :key="`${tabRoute.path}#${pageRefreshKey(tabRoute.path)}`"
+            />
+          </keep-alive>
+          <component :is="PageComponent" v-else />
+        </router-view>
       </main>
     </div>
+
+    <Teleport to="body">
+      <div
+        v-if="tabMenu"
+        role="menu"
+        class="fixed z-50 w-52 rounded-box border border-base-300 bg-base-100 p-1 shadow-lg"
+        :style="{ left: `${tabMenu.x}px`, top: `${tabMenu.y}px` }"
+      >
+        <button
+          type="button"
+          role="menuitem"
+          class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-base-200"
+          @click="refreshMenuTab(tabMenu.tab)"
+        >
+          <RotateCw class="size-3.5 shrink-0" />
+          {{ t('layout.tabRefresh') }}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+          :class="canCloseMenuTab ? 'cursor-pointer hover:bg-base-200' : ''"
+          :disabled="!canCloseMenuTab"
+          @click="closeMenuTab(tabMenu.tab)"
+        >
+          <X class="size-3.5 shrink-0" />
+          {{ t('layout.tabClose') }}
+        </button>
+        <div class="my-1 border-t border-base-300" />
+        <button
+          type="button"
+          role="menuitem"
+          class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+          :class="canCloseMenuRight ? 'cursor-pointer hover:bg-base-200' : ''"
+          :disabled="!canCloseMenuRight"
+          @click="closeMenuRight(tabMenu.tab)"
+        >
+          <ChevronsRight class="size-3.5 shrink-0" />
+          {{ t('layout.tabCloseRight') }}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+          :class="canCloseMenuLeft ? 'cursor-pointer hover:bg-base-200' : ''"
+          :disabled="!canCloseMenuLeft"
+          @click="closeMenuLeft(tabMenu.tab)"
+        >
+          <ChevronsLeft class="size-3.5 shrink-0" />
+          {{ t('layout.tabCloseLeft') }}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+          :class="canCloseMenuOthers ? 'cursor-pointer hover:bg-base-200' : ''"
+          :disabled="!canCloseMenuOthers"
+          @click="closeMenuOthers(tabMenu.tab)"
+        >
+          <ListX class="size-3.5 shrink-0" />
+          {{ t('layout.tabCloseOthers') }}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+          :class="canCloseMenuAll ? 'cursor-pointer hover:bg-base-200' : ''"
+          :disabled="!canCloseMenuAll"
+          @click="closeMenuAll"
+        >
+          <CircleX class="size-3.5 shrink-0" />
+          {{ t('layout.tabCloseAll') }}
+        </button>
+      </div>
+    </Teleport>
   </div>
 </template>

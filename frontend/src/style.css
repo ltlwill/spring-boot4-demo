@@ -3,6 +3,22 @@
   themes: light --default, dark;
 }
 
+/* 让 dark: 变体跟随 daisyUI 的 data-theme 而不是系统偏好 */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* 面板色侧边栏的选中项使用 base-300，避免回落到近黑的 neutral */
+[data-theme="dark"] .app-sidebar .menu,
+[data-theme="light"] .app-sidebar-light .menu {
+  --menu-active-bg: var(--color-base-300);
+  --menu-active-fg: var(--color-base-content);
+}
+
+/* 展开箭头只看自己的 details：group-open 会匹配任意已展开的祖先 group，
+   嵌套目录时内层箭头会被外层展开状态锁死，故用所在 summary 的直系 details 判断 */
+.app-sidebar details[open] > summary .chevron-toggle {
+  rotate: 180deg;
+}
+
 html,
 body,
 #app {
@@ -19,4 +35,62 @@ body {
 /* NProgress 进度条适配主题色 */
 #nprogress .bar {
   background: var(--color-primary);
+}
+
+/* 统一滚动条外观，避免各浏览器默认样式不一致；颜色跟随主题 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--color-base-content) 25%, transparent) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-color: color-mix(in oklab, var(--color-base-content) 25%, transparent);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklab, var(--color-base-content) 45%, transparent);
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Firefox 不支持 ::-webkit-scrollbar-thumb:hover，用元素悬停补上同样的加深反馈 */
+.overflow-y-auto:hover,
+.overflow-auto:hover,
+.overflow-x-auto:hover {
+  scrollbar-color: color-mix(in oklab, var(--color-base-content) 45%, transparent) transparent;
+}
+
+/* 侧边栏滚动条平时隐藏，悬停时浮现；颜色跟随侧边栏深浅主题 */
+.app-sidebar-scroll {
+  scrollbar-color: transparent transparent;
+}
+
+.app-sidebar-scroll:hover {
+  scrollbar-color: color-mix(in oklab, currentColor 35%, transparent) transparent;
+}
+
+.app-sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+
+.app-sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklab, currentColor 35%, transparent);
 }

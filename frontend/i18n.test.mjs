@@ -49,6 +49,15 @@ test('page titles and interpolated messages follow the current language', () => 
   assert.equal(t('user.total', { total: 12 }), '共 12 条')
 })
 
+test('role management, authorization and assignment messages are translated in both languages', () => {
+  for (const locale of ['zh-CN', 'en-US']) {
+    setLocale(locale)
+    for (const key of ['menu.roles', 'role.list', 'role.nameInvalid', 'role.codeInvalid', 'role.builtin', 'role.grant', 'role.grantLimit', 'assignment.title', 'assignment.disabledHint', 'assignment.adminRequired', 'permission.userAssignRole', 'permission.roleGrant']) {
+      assert.notEqual(t(key), key, `${locale}: ${key}`)
+    }
+  }
+})
+
 test('both languages have matching nonempty keys and interpolation parameters', () => {
   const zh = i18n.global.messages.value['zh-CN']
   const en = i18n.global.messages.value['en-US']

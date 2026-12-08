@@ -40,7 +40,7 @@ const modules = computed<ModuleCard[]>(() => [
     <div class="card bg-base-100 shadow-sm">
       <div class="card-body">
         <h2 class="card-title">
-          {{ t('dashboard.welcome', { name: String(userStore.loginId ?? '') }) }}
+          {{ t('dashboard.welcome', { name: userStore.displayName || String(userStore.loginId ?? '') }) }}
         </h2>
         <p class="text-base-content/70">
           {{ t('dashboard.description') }}

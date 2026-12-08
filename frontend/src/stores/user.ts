@@ -1,16 +1,38 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { getUserInfoApi, loginApi, logoutApi } from '@/api/auth'
 import type { LoginParams, LoginResult } from '@/api/auth'
+import type { SysMenu } from '@/api/menu'
 import { clearToken, getTokenValue, setToken } from '@/utils/auth'
+import { useDictStore } from '@/stores/dict'
 
 export const useUserStore = defineStore('user', () => {
   const tokenValue = ref(getTokenValue())
   const loginId = ref<string | number | null>(null)
+  const username = ref('')
+  const nickname = ref('')
+  const displayName = computed(() => nickname.value.trim() || username.value.trim())
   const roles = ref<string[]>([])
   const permissions = ref<string[]>([])
+  const menus = ref<SysMenu[]>([])
+  const infoLoaded = ref(false)
+  let infoRequest: Promise<void> | undefined
+  let sessionVersion = 0
+
+  function invalidateInfo(): void {
+    sessionVersion += 1
+    infoRequest = undefined
+    infoLoaded.value = false
+    username.value = ''
+    nickname.value = ''
+    roles.value = []
+    permissions.value = []
+    menus.value = []
+    useDictStore().reset()
+  }
 
   function applyLogin(res: LoginResult): void {
+    invalidateInfo()
     setToken(res.tokenName, res.tokenValue)
     tokenValue.value = res.tokenValue
     loginId.value = res.loginId
@@ -22,10 +44,32 @@ export const useUserStore = defineStore('user', () => {
   }
 
   async function fetchInfo(): Promise<void> {
-    const res = await getUserInfoApi()
-    loginId.value = res.loginId
-    roles.value = res.roles ?? []
-    permissions.value = res.permissions ?? []
+    if (infoRequest) return infoRequest
+    const version = sessionVersion
+    infoRequest = (async () => {
+      try {
+        const res = await getUserInfoApi()
+        if (version !== sessionVersion) throw new Error('Session changed')
+        loginId.value = res.loginId
+        username.value = res.username ?? ''
+        nickname.value = res.nickname ?? ''
+        roles.value = res.roles ?? []
+        permissions.value = res.permissions ?? []
+        menus.value = res.menus ?? []
+        infoLoaded.value = true
+      } catch (error) {
+        if (version === sessionVersion) {
+          infoLoaded.value = false
+          roles.value = []
+          permissions.value = []
+          menus.value = []
+        }
+        throw error
+      } finally {
+        if (version === sessionVersion) infoRequest = undefined
+      }
+    })()
+    return infoRequest
   }
 
   async function logout(): Promise<void> {
@@ -37,11 +81,10 @@ export const useUserStore = defineStore('user', () => {
   }
 
   function reset(): void {
+    invalidateInfo()
     clearToken()
     tokenValue.value = ''
     loginId.value = null
-    roles.value = []
-    permissions.value = []
   }
 
   function hasPermission(permission: string): boolean {
@@ -51,8 +94,13 @@ export const useUserStore = defineStore('user', () => {
   return {
     tokenValue,
     loginId,
+    username,
+    nickname,
+    displayName,
     roles,
     permissions,
+    menus,
+    infoLoaded,
     applyLogin,
     login,
     fetchInfo,

@@ -73,6 +73,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public R<Void> handleException(Exception e) {
         log.error("系统异常", e);
-        return R.fail(ResultCode.FAILED.getCode(), "系统内部错误: " + e.getMessage());
+        return R.fail(ResultCode.FAILED.getCode(), "系统内部错误，请稍后重试");
     }
 }

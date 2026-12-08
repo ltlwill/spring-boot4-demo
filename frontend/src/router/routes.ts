@@ -1,9 +1,14 @@
 import type { RouteRecordRaw } from 'vue-router'
 import type { MessageKey } from '@/i18n'
+import { namedPageModule } from '@/utils/page-cache'
 
 declare module 'vue-router' {
   interface RouteMeta {
     titleKey?: MessageKey
+    /** 无国际化键的菜单直接用名称作为标题 */
+    title?: string
+    /** 无国际化键的菜单在英文界面显示的标题 */
+    titleEn?: string
     icon?: string
     /** 是否免登录访问 */
     public?: boolean
@@ -11,6 +16,8 @@ declare module 'vue-router' {
     permission?: string
     /** 是否在侧边菜单中隐藏 */
     hidden?: boolean
+    /** 外链菜单在页内 iframe 打开的地址 */
+    iframeUrl?: string
   }
 }
 
@@ -23,20 +30,15 @@ export const constantRoutes: RouteRecordRaw[] = [
   },
   {
     path: '/',
+    name: 'Root',
     component: () => import('@/layout/index.vue'),
     redirect: '/dashboard',
     children: [
       {
         path: 'dashboard',
         name: 'Dashboard',
-        component: () => import('@/views/dashboard/index.vue'),
+        component: namedPageModule('dashboard', () => import('@/views/dashboard/index.vue')),
         meta: { titleKey: 'menu.dashboard', icon: 'home' },
-      },
-      {
-        path: 'system/user',
-        name: 'SystemUser',
-        component: () => import('@/views/system/user/index.vue'),
-        meta: { titleKey: 'menu.users', icon: 'users', permission: 'user:list' },
       },
     ],
   },
@@ -47,9 +49,16 @@ export const constantRoutes: RouteRecordRaw[] = [
     meta: { titleKey: 'menu.forbidden', public: true, hidden: true },
   },
   {
+    // 账号未分配任何菜单权限时的友好提示页（需登录态，以便刷新权限或退出）
+    path: '/no-access',
+    name: 'NoAccess',
+    component: () => import('@/views/error/NoAccess.vue'),
+    meta: { titleKey: 'error.noAccessTitle', hidden: true },
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
     component: () => import('@/views/error/404.vue'),
-    meta: { titleKey: 'menu.notFound', public: true, hidden: true },
+    meta: { titleKey: 'menu.notFound', hidden: true },
   },
 ]

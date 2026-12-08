@@ -14,7 +14,7 @@ const locale = i18n.global.locale
 
 watchEffect(() => {
   document.documentElement.lang = locale.value
-  document.title = pageTitle(route.meta.titleKey)
+  document.title = pageTitle(route.meta.titleKey, route.meta.title, route.meta.titleEn)
 })
 </script>
 

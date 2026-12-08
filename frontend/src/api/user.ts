@@ -4,6 +4,7 @@ export interface SysUser {
   id?: number
   username: string
   nickname?: string
+  password?: string
   status?: number
   version?: number
   createTime?: string
@@ -47,4 +48,8 @@ export function updateUserApi(data: SysUser): Promise<boolean> {
 
 export function deleteUserApi(id: number): Promise<boolean> {
   return http.delete<boolean>(`/users/${id}`)
+}
+
+export function resetUserPasswordApi(id: number, password: string): Promise<boolean> {
+  return http.put<boolean>(`/users/${id}/password`, { password })
 }

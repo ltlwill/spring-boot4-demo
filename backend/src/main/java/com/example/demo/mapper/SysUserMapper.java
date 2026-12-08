@@ -23,4 +23,6 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
      * @return 用户对象，不存在返回 null
      */
     SysUser selectByUsername(@Param("username") String username);
+
+    SysUser lockById(@Param("id") long id);
 }

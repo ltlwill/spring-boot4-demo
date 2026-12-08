@@ -29,6 +29,10 @@ export function t(key: MessageKey, params?: Record<string, string | number>): st
   return params ? i18n.global.t(key, params) : i18n.global.t(key)
 }
 
+export function hasMessage(key: string): boolean {
+  return i18n.global.te(key, 'zh-CN')
+}
+
 export function setLocale(locale: Locale): void {
   i18n.global.locale.value = locale
   try {
@@ -38,7 +42,15 @@ export function setLocale(locale: Locale): void {
   }
 }
 
-export function pageTitle(titleKey?: MessageKey): string {
+export function pageTitle(titleKey?: MessageKey, title?: string, titleEn?: string): string {
   const appTitle = t('common.appTitle')
-  return titleKey ? `${t(titleKey)} - ${appTitle}` : appTitle
+  const page = resolveTitle(titleKey, title, titleEn)
+  return page ? `${page} - ${appTitle}` : appTitle
+}
+
+/** 英文界面优先使用英文标题；无英文标题时走国际化键或标题原文 */
+export function resolveTitle(titleKey?: MessageKey, title?: string, titleEn?: string): string {
+  if (i18n.global.locale.value === 'en-US' && titleEn) return titleEn
+  if (titleKey) return t(titleKey)
+  return title ?? ''
 }

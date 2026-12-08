@@ -11,10 +11,11 @@ const FONT_FAMILY =
  */
 export const naiveThemeOverrides: GlobalThemeOverrides = {
   common: {
-    primaryColor: '#422ad5',
-    primaryColorHover: '#5240dd',
-    primaryColorPressed: '#3620b8',
-    primaryColorSuppl: '#5240dd',
+    // 与 daisyUI secondary 按钮（现有页面主操作色）一致
+    primaryColor: '#f43098',
+    primaryColorHover: '#f75aa8',
+    primaryColorPressed: '#d81f80',
+    primaryColorSuppl: '#f75aa8',
     infoColor: '#00bafe',
     successColor: '#00d390',
     warningColor: '#fcb700',
@@ -25,9 +26,15 @@ export const naiveThemeOverrides: GlobalThemeOverrides = {
     modalColor: '#ffffff',
     popoverColor: '#ffffff',
     tableHeaderColor: '#f8f8f8',
-    borderRadius: '6px',
+    borderRadius: '8px',
     borderRadiusSmall: '4px',
     fontFamily: FONT_FAMILY,
+  },
+  Button: {
+    borderRadiusTiny: '4px',
+    borderRadiusSmall: '6px',
+    borderRadiusMedium: '8px',
+    borderRadiusLarge: '8px',
   },
 }
 
@@ -39,7 +46,10 @@ export const naiveThemeOverrides: GlobalThemeOverrides = {
  */
 export const naiveDarkThemeOverrides: GlobalThemeOverrides = {
   common: {
-    primaryColor: '#605dff',
+    primaryColor: '#f43098',
+    primaryColorHover: '#f75aa8',
+    primaryColorPressed: '#d81f80',
+    primaryColorSuppl: '#f75aa8',
     infoColor: '#00bafe',
     successColor: '#00d390',
     warningColor: '#fcb700',
@@ -50,8 +60,14 @@ export const naiveDarkThemeOverrides: GlobalThemeOverrides = {
     modalColor: '#1d232a',
     popoverColor: '#1d232a',
     tableHeaderColor: '#191e24',
-    borderRadius: '6px',
+    borderRadius: '8px',
     borderRadiusSmall: '4px',
     fontFamily: FONT_FAMILY,
+  },
+  Button: {
+    borderRadiusTiny: '4px',
+    borderRadiusSmall: '6px',
+    borderRadiusMedium: '8px',
+    borderRadiusLarge: '8px',
   },
 }

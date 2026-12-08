@@ -7,6 +7,9 @@ import com.example.demo.common.api.R;
 import com.example.demo.common.exception.BusinessException;
 import com.example.demo.config.WeComProperties;
 import com.example.demo.dto.LoginRequest;
+import com.example.demo.entity.SysUser;
+import com.example.demo.service.SysMenuService;
+import com.example.demo.service.SysUserService;
 import com.example.demo.service.WeComAuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,24 +43,16 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AuthController {
 
-    /** 演示账号，实际项目应从数据库查询并校验密码（此处为脚手架演示） */
-    private static final String DEMO_USERNAME = "admin";
-    private static final String DEMO_PASSWORD = "123456";
-    private static final Long DEMO_USER_ID = 1L;
-
     private final WeComAuthService weComAuthService;
     private final WeComProperties weComProperties;
+    private final SysMenuService menuService;
+    private final SysUserService userService;
 
     @Operation(summary = "登录", description = "登录成功后返回 Sa-Token 令牌，后续请求需在请求头携带该令牌")
     @PostMapping("/login")
     public R<Map<String, Object>> login(@Valid @RequestBody LoginRequest request) {
-        // TODO 实际项目：根据用户名查询数据库用户，并校验加密后的密码
-        if (!DEMO_USERNAME.equals(request.getUsername()) || !DEMO_PASSWORD.equals(request.getPassword())) {
-            throw new BusinessException("用户名或密码错误");
-        }
-
-        // 会话登录，参数为账号唯一标识
-        StpUtil.login(DEMO_USER_ID);
+        SysUser user = userService.authenticate(request.getUsername(), request.getPassword());
+        StpUtil.login(user.getId());
 
         SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
         Map<String, Object> data = new HashMap<>(4);
@@ -79,11 +74,15 @@ public class AuthController {
     @PostMapping("/info")
     public R<Map<String, Object>> info() {
         StpUtil.checkLogin();
-        Map<String, Object> data = new HashMap<>(4);
+        Map<String, Object> data = new HashMap<>(8);
+        SysUser current = userService.getById(StpUtil.getLoginIdAsLong());
         data.put("loginId", StpUtil.getLoginId());
+        data.put("username", current == null ? null : current.getUsername());
+        data.put("nickname", current == null ? null : current.getNickname());
         data.put("tokenValue", StpUtil.getTokenValue());
         data.put("roles", StpUtil.getRoleList());
         data.put("permissions", StpUtil.getPermissionList());
+        data.put("menus", menuService.userMenus(StpUtil.getLoginIdAsLong()));
         return R.ok(data);
     }
 

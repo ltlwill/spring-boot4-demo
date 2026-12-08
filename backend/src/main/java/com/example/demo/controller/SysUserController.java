@@ -10,6 +10,11 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.demo.common.api.R;
 import com.example.demo.entity.SysUser;
 import com.example.demo.service.SysUserService;
+import com.example.demo.service.SysRoleService;
+import com.example.demo.dto.PasswordResetRequest;
+import com.example.demo.dto.UserRequest;
+import com.example.demo.dto.UserRolesRequest;
+import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class SysUserController {
 
     private final SysUserService sysUserService;
+    private final SysRoleService roleService;
 
     @Operation(summary = "分页查询用户列表", description = "支持按用户名、昵称模糊搜索，按状态过滤")
     @SaCheckPermission("user:list")
@@ -63,21 +69,42 @@ public class SysUserController {
     @Operation(summary = "新增用户")
     @SaCheckPermission("user:add")
     @PostMapping
-    public R<Boolean> save(@RequestBody SysUser sysUser) {
-        return R.ok(sysUserService.save(sysUser));
+    public R<Boolean> save(@Valid @RequestBody UserRequest request) {
+        return R.ok(sysUserService.createManagedUser(request));
     }
 
     @Operation(summary = "修改用户")
     @SaCheckPermission("user:update")
     @PutMapping
-    public R<Boolean> update(@RequestBody SysUser sysUser) {
-        return R.ok(sysUserService.updateById(sysUser));
+    public R<Boolean> update(@Valid @RequestBody UserRequest request) {
+        return R.ok(sysUserService.updateManagedUser(request));
     }
 
     @Operation(summary = "根据 ID 删除用户（逻辑删除）")
     @SaCheckPermission("user:delete")
     @DeleteMapping("/{id}")
     public R<Boolean> remove(@PathVariable Long id) {
-        return R.ok(sysUserService.removeById(id));
+        return R.ok(sysUserService.removeManagedUser(id));
+    }
+
+    @Operation(summary = "重置用户密码")
+    @SaCheckPermission("user:reset-password")
+    @PutMapping("/{id}/password")
+    public R<Boolean> resetPassword(@PathVariable long id, @Valid @RequestBody PasswordResetRequest request) {
+        return R.ok(sysUserService.resetPassword(id, request.password()));
+    }
+
+    @Operation(summary = "查询用户的角色绑定")
+    @SaCheckPermission("user:assign-role")
+    @GetMapping("/{id}/roles")
+    public R<UserRolesRequest> roles(@PathVariable long id) {
+        return R.ok(roleService.userRoles(id));
+    }
+
+    @Operation(summary = "分配用户角色")
+    @SaCheckPermission("user:assign-role")
+    @PutMapping("/{id}/roles")
+    public R<Boolean> assignRoles(@PathVariable long id, @Valid @RequestBody UserRolesRequest request) {
+        return R.ok(roleService.assign(id, request));
     }
 }

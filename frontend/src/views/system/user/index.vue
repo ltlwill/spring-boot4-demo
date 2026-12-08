@@ -1,28 +1,52 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, onMounted, reactive, ref } from 'vue'
 import { toast } from 'vue-sonner'
-import { useForm } from 'vee-validate'
 import dayjs from 'dayjs'
 import {
-  ChevronLeft,
-  ChevronRight,
+  KeyRound,
   Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
+  Save,
   Search,
+  ShieldCheck,
   Trash2,
+  Users,
+  X,
 } from 'lucide-vue-next'
-import { createUserApi, deleteUserApi, pageUsersApi, updateUserApi } from '@/api/user'
+import {
+  NButton,
+  NCard,
+  NDataTable,
+  NForm,
+  NFormItem,
+  NInput,
+  NModal,
+  NSelect,
+  NSwitch,
+} from 'naive-ui'
+import type { DataTableColumns, PaginationProps, SelectOption } from 'naive-ui'
+import { createUserApi, deleteUserApi, pageUsersApi, resetUserPasswordApi, updateUserApi } from '@/api/user'
 import type { SysUser } from '@/api/user'
 import { confirm } from '@/composables/confirm'
 import { t } from '@/i18n'
+import { usePageAccess } from '@/composables/usePageAccess'
+import { useDict } from '@/composables/useDict'
+import { canDeleteUser, passwordError, userStatusPayload } from '@/utils/role-management'
+import DictTag from '@/components/DictTag.vue'
+import UserRolesDialog from './UserRolesDialog.vue'
 
+const { store, ensureAccess } = usePageAccess('user:list')
+const { options: statusDictOptions } = useDict('common_status')
+const assignmentUser = ref<SysUser | null>(null)
+const editingUser = ref<SysUser | null>(null)
+const deletingId = ref<number | null>(null)
 const loading = ref(false)
 const tableData = ref<SysUser[]>([])
 const total = ref(0)
 const pageQuery = reactive({ current: 1, size: 10 })
-const filters = reactive<{ username: string; nickname: string; status: '' | 0 | 1 }>({
+const filters = reactive<{ username: string; nickname: string; status: '' | '0' | '1' }>({
   username: '',
   nickname: '',
   status: '',
@@ -31,49 +55,153 @@ const hasFilters = computed(
   () => Boolean(filters.username.trim() || filters.nickname.trim() || filters.status !== ''),
 )
 
-const dialogRef = ref<HTMLDialogElement>()
 const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
 const submitting = ref(false)
+const attempted = ref(false)
+const editorForm = reactive({ username: '', nickname: '', status: 1, password: '', passwordConfirm: '' })
 
-const validationSchema = computed(() => {
-  const usernameRequired = t('user.usernamePlaceholder')
-  return {
-    username: (value: string) => (value && value.trim() ? true : usernameRequired),
-  }
+const resetTarget = ref<SysUser | null>(null)
+const resetForm = reactive({ password: '', confirm: '' })
+const resetAttempted = ref(false)
+const resetSubmitting = ref(false)
+
+const usernameError = computed(() =>
+  attempted.value && !editorForm.username.trim() ? t('user.usernamePlaceholder') : '',
+)
+const passwordFeedback = computed(() => {
+  if (dialogMode.value !== 'create' || !attempted.value) return ''
+  const key = passwordError(editorForm.password, editorForm.passwordConfirm)
+  return key ? t(key) : ''
+})
+const resetFeedback = computed(() => {
+  if (!resetAttempted.value) return ''
+  const key = passwordError(resetForm.password, resetForm.confirm)
+  return key ? t(key) : ''
 })
 
-const { handleSubmit, errors, defineField, resetForm } = useForm<SysUser>({
-  initialValues: { username: '', nickname: '', status: 1 },
-  validationSchema,
+const statusOptions = computed<SelectOption[]>(() => {
+  const items: SelectOption[] = statusDictOptions.value.length
+    ? statusDictOptions.value.map(option => ({ label: option.label, value: option.value }))
+    : [
+        { label: t('common.enabled'), value: '1' },
+        { label: t('common.disabled'), value: '0' },
+      ]
+  return [{ label: t('user.allStatuses'), value: '' }, ...items]
 })
 
-const [username] = defineField('username')
-const [nickname] = defineField('nickname')
-const [status] = defineField('status')
-
-const statusOn = computed({
-  get: () => status.value === 1,
-  set: (value: boolean) => {
-    status.value = value ? 1 : 0
-  },
-})
-
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageQuery.size)))
+const pagination = computed<PaginationProps>(() => ({
+  page: pageQuery.current,
+  pageSize: pageQuery.size,
+  itemCount: total.value,
+  showSizePicker: true,
+  pageSizes: [10, 20, 50, 100],
+  prefix: () => t('user.total', { total: total.value }),
+}))
 
 function formatTime(value?: string): string {
   return value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-'
 }
 
-async function loadData(): Promise<void> {
+function statusText(value: number): string {
+  return statusDictOptions.value.find(option => option.value === String(value))?.label
+    ?? (value === 1 ? t('common.enabled') : t('common.disabled'))
+}
+
+const columns = computed<DataTableColumns<SysUser>>(() => {
+  const busy = loading.value || deletingId.value !== null
+  const actions: DataTableColumns<SysUser>[number] = {
+    title: t('user.actions'),
+    key: 'actions',
+    render: (row) => {
+      const buttons = []
+      if (store.hasPermission('user:update')) {
+        buttons.push(
+          h(
+            NButton,
+            { size: 'tiny', type: 'primary', disabled: busy, onClick: () => openEdit(row) },
+            { icon: () => h(Pencil, { size: 14 }), default: () => t('common.edit') },
+          ),
+        )
+      }
+      if (store.hasPermission('user:assign-role')) {
+        buttons.push(
+          h(
+            NButton,
+            {
+              size: 'tiny',
+              type: 'primary',
+              disabled: busy || row.id === undefined,
+              onClick: () => { assignmentUser.value = row },
+            },
+            { icon: () => h(ShieldCheck, { size: 14 }), default: () => t('assignment.title') },
+          ),
+        )
+      }
+      if (store.hasPermission('user:reset-password')) {
+        buttons.push(
+          h(
+            NButton,
+            {
+              size: 'tiny',
+              type: 'primary',
+              disabled: busy || row.id === undefined,
+              onClick: () => openReset(row),
+            },
+            { icon: () => h(KeyRound, { size: 14 }), default: () => t('user.resetPassword') },
+          ),
+        )
+      }
+      if (store.hasPermission('user:delete')) {
+        buttons.push(
+          h(
+            NButton,
+            {
+              size: 'tiny',
+              type: 'primary',
+              disabled: !canDeleteUser(row) || busy,
+              onClick: () => { void handleDelete(row) },
+            },
+            {
+              icon: () => h(deletingId.value === row.id ? RefreshCw : Trash2, {
+                size: 14,
+                class: deletingId.value === row.id ? 'animate-spin' : '',
+              }),
+              default: () => t('common.delete'),
+            },
+          ),
+        )
+      }
+      return h('div', { class: 'flex items-center gap-1 whitespace-nowrap' }, buttons)
+    },
+  }
+  return [
+    { title: 'ID', key: 'id', width: 64 },
+    {
+      title: t('user.username'),
+      key: 'username',
+      minWidth: 110,
+      render: (row) => h('span', { class: 'font-medium' }, row.username),
+    },
+    { title: t('user.nickname'), key: 'nickname', minWidth: 110, render: (row) => row.nickname || '-' },
+    { title: t('user.status'), key: 'status', width: 96, render: (row) => h(DictTag, { code: 'common_status', value: row.status }) },
+    { title: t('user.createdAt'), key: 'createTime', width: 174, render: (row) => formatTime(row.createTime) },
+    { title: t('user.updatedAt'), key: 'updateTime', width: 174, render: (row) => formatTime(row.updateTime) },
+    actions,
+  ]
+})
+
+async function loadData(force = true): Promise<void> {
+  if (loading.value) return
   loading.value = true
   try {
+    if (!await ensureAccess('user:list', force)) return
     const res = await pageUsersApi({
       current: pageQuery.current,
       size: pageQuery.size,
       ...(filters.username.trim() ? { username: filters.username.trim() } : {}),
       ...(filters.nickname.trim() ? { nickname: filters.nickname.trim() } : {}),
-      ...(filters.status !== '' ? { status: filters.status } : {}),
+      ...(filters.status !== '' ? { status: Number(filters.status) } : {}),
     })
     tableData.value = res.records ?? []
     total.value = res.total ?? 0
@@ -85,11 +213,18 @@ async function loadData(): Promise<void> {
 }
 
 function handleSearch(): void {
+  if (loading.value) return
   pageQuery.current = 1
   void loadData()
 }
 
+function onStatusFilterChange(value: string | number | null): void {
+  filters.status = value === '1' || value === 1 ? '1' : value === '0' || value === 0 ? '0' : ''
+  handleSearch()
+}
+
 function handleReset(): void {
+  if (loading.value) return
   filters.username = ''
   filters.nickname = ''
   filters.status = ''
@@ -97,311 +232,354 @@ function handleReset(): void {
   void loadData()
 }
 
+function onPageChange(page: number): void {
+  if (loading.value) return
+  pageQuery.current = page
+  void loadData()
+}
+
+function onPageSizeChange(size: number): void {
+  if (loading.value) return
+  pageQuery.size = size
+  pageQuery.current = 1
+  void loadData()
+}
+
 function openCreate(): void {
+  if (loading.value || !store.hasPermission('user:add')) return
+  editingUser.value = null
   dialogMode.value = 'create'
-  resetForm({ values: { username: '', nickname: '', status: 1 } })
+  Object.assign(editorForm, { username: '', nickname: '', status: 1, password: '', passwordConfirm: '' })
+  attempted.value = false
   dialogVisible.value = true
 }
 
 function openEdit(row: SysUser): void {
+  if (!store.hasPermission('user:update')) return
+  editingUser.value = row
   dialogMode.value = 'edit'
-  resetForm({ values: { ...row } })
+  Object.assign(editorForm, {
+    username: row.username,
+    nickname: row.nickname ?? '',
+    status: userStatusPayload(row) ?? 1,
+    password: '',
+    passwordConfirm: '',
+  })
+  attempted.value = false
   dialogVisible.value = true
 }
 
-const onSubmit = handleSubmit(async (values) => {
+function openReset(row: SysUser): void {
+  if (!store.hasPermission('user:reset-password') || row.id === undefined) return
+  resetTarget.value = row
+  resetForm.password = ''
+  resetForm.confirm = ''
+  resetAttempted.value = false
+}
+
+function closeReset(): void {
+  if (!resetSubmitting.value) resetTarget.value = null
+}
+
+async function onResetSubmit(): Promise<void> {
+  const target = resetTarget.value
+  if (!target?.id || resetSubmitting.value) return
+  resetAttempted.value = true
+  if (passwordError(resetForm.password, resetForm.confirm)) return
+  resetSubmitting.value = true
+  try {
+    if (!await ensureAccess('user:reset-password')) return
+    await resetUserPasswordApi(target.id, resetForm.password)
+    toast.success(t('user.resetPasswordSuccess'))
+    resetTarget.value = null
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  } finally {
+    resetSubmitting.value = false
+  }
+}
+
+function closeEditor(): void {
+  if (!submitting.value) dialogVisible.value = false
+}
+
+async function onSubmit(): Promise<void> {
+  if (submitting.value) return
+  attempted.value = true
+  if (!editorForm.username.trim()) return
+  if (dialogMode.value === 'create' && passwordError(editorForm.password, editorForm.passwordConfirm)) return
   submitting.value = true
   try {
+    if (!await ensureAccess(dialogMode.value === 'create' ? 'user:add' : 'user:update')) return
     if (dialogMode.value === 'create') {
       await createUserApi({
-        username: values.username,
-        nickname: values.nickname,
-        status: values.status,
+        username: editorForm.username,
+        nickname: editorForm.nickname,
+        status: editorForm.status,
+        password: editorForm.password,
       })
       toast.success(t('user.createSuccess'))
     } else {
-      await updateUserApi({ ...values })
+      const current = editingUser.value
+      await updateUserApi({
+        ...current,
+        username: editorForm.username,
+        nickname: editorForm.nickname,
+        status: userStatusPayload({ id: current?.id, status: editorForm.status }),
+      })
       toast.success(t('user.updateSuccess'))
     }
     dialogVisible.value = false
-    await loadData()
+    if (await ensureAccess()) await loadData(false)
   } catch {
     // 错误提示已由请求拦截器统一处理
   } finally {
     submitting.value = false
   }
-})
+}
 
 async function handleDelete(row: SysUser): Promise<void> {
-  if (row.id === undefined) {
-    return
-  }
-  const ok = await confirm(t('user.deleteConfirm', { username: row.username }), {
-    title: t('user.delete'),
-    confirmText: t('common.delete'),
-  })
-  if (!ok) {
-    return
-  }
+  if (!canDeleteUser(row) || row.id === undefined || deletingId.value !== null) return
+  deletingId.value = row.id
   try {
+    const ok = await confirm(t('user.deleteConfirm', { username: row.username }), {
+      title: t('user.delete'),
+      confirmText: t('common.delete'),
+    })
+    if (!ok || !await ensureAccess('user:delete')) return
     await deleteUserApi(row.id)
     toast.success(t('user.deleteSuccess'))
-    if (tableData.value.length === 1 && pageQuery.current > 1) {
-      pageQuery.current -= 1
-    }
-    await loadData()
+    if (tableData.value.length === 1 && pageQuery.current > 1) pageQuery.current -= 1
+    if (await ensureAccess()) await loadData(false)
   } catch {
     // 错误提示已由请求拦截器统一处理
+  } finally {
+    deletingId.value = null
   }
 }
-
-function handleSizeChange(): void {
-  pageQuery.current = 1
-  void loadData()
-}
-
-function handleCurrentChange(current: number): void {
-  if (current < 1 || current > totalPages.value) {
-    return
-  }
-  pageQuery.current = current
-  void loadData()
-}
-
-watch(dialogVisible, (visible) => {
-  const el = dialogRef.value
-  if (!el) {
-    return
-  }
-  if (visible && !el.open) {
-    el.showModal()
-  } else if (!visible && el.open) {
-    el.close()
-  }
-})
 
 onMounted(() => {
-  void loadData()
+  void loadData(false)
 })
 </script>
 
 <template>
-  <div class="card bg-base-100 shadow-sm">
-    <div class="card-body gap-4">
+  <NCard size="small">
+    <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 class="card-title text-base">{{ t('user.list') }}</h2>
-        <div class="flex items-center gap-2">
-          <button v-permission="'user:add'" class="btn btn-primary btn-sm" @click="openCreate">
-            <Plus class="size-4" />
+        <h2 class="flex items-center gap-2 text-base font-semibold">
+          <Users :size="18" />
+          {{ t('user.list') }}
+        </h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <NButton v-permission="'user:add'" type="primary" size="small" :disabled="loading" @click="openCreate">
+            <template #icon><Plus :size="16" /></template>
             {{ t('user.create') }}
-          </button>
-          <button class="btn btn-secondary btn-sm" :disabled="loading" @click="loadData">
-            <RefreshCw :class="['size-4', loading ? 'animate-spin' : '']" />
+          </NButton>
+          <NButton type="primary" size="small" :disabled="loading" @click="loadData()">
+            <template #icon><RefreshCw :size="16" :class="{ 'animate-spin': loading }" /></template>
             {{ t('common.refresh') }}
-          </button>
+          </NButton>
         </div>
       </div>
 
       <form class="flex flex-wrap items-center gap-3" @submit.prevent="handleSearch">
-        <input
-          v-model="filters.username"
-          type="text"
-          class="input input-bordered input-sm w-44"
-          :placeholder="t('user.username')"
-          :aria-label="t('user.username')"
-        />
-        <input
-          v-model="filters.nickname"
-          type="text"
-          class="input input-bordered input-sm w-44"
-          :placeholder="t('user.nickname')"
-          :aria-label="t('user.nickname')"
-        />
-        <select
-          v-model="filters.status"
-          class="select select-bordered select-sm w-32"
-          :aria-label="t('user.status')"
-        >
-          <option value="">{{ t('user.allStatuses') }}</option>
-          <option :value="1">{{ t('common.enabled') }}</option>
-          <option :value="0">{{ t('common.disabled') }}</option>
-        </select>
-        <button type="submit" class="btn btn-primary btn-sm">
-          <Search class="size-4" />
+        <div class="w-full sm:w-44">
+          <NInput
+            v-model:value="filters.username"
+            class="w-full"
+            size="small"
+            clearable
+            :disabled="loading"
+            :placeholder="t('user.username')"
+            :aria-label="t('user.username')"
+          />
+        </div>
+        <div class="w-full sm:w-44">
+          <NInput
+            v-model:value="filters.nickname"
+            class="w-full"
+            size="small"
+            clearable
+            :disabled="loading"
+            :placeholder="t('user.nickname')"
+            :aria-label="t('user.nickname')"
+          />
+        </div>
+        <div class="w-full sm:w-32">
+          <NSelect
+            :value="filters.status"
+            class="w-full"
+            size="small"
+            :options="statusOptions"
+            :disabled="loading"
+            :aria-label="t('user.status')"
+            @update:value="onStatusFilterChange"
+          />
+        </div>
+        <NButton attr-type="submit" type="primary" size="small" :disabled="loading">
+          <template #icon><Search :size="16" /></template>
           {{ t('common.search') }}
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm" @click="handleReset">
-          <RotateCcw class="size-4" />
+        </NButton>
+        <NButton type="primary" size="small" :disabled="loading" @click="handleReset">
+          <template #icon><RotateCcw :size="16" /></template>
           {{ t('common.reset') }}
-        </button>
+        </NButton>
       </form>
 
-      <div class="overflow-x-auto">
-        <table class="table table-sm">
-          <thead class="text-base-content/60">
-            <tr>
-              <th class="w-16">ID</th>
-              <th class="min-w-28">{{ t('user.username') }}</th>
-              <th class="min-w-28">{{ t('user.nickname') }}</th>
-              <th class="w-20">{{ t('user.status') }}</th>
-              <th class="w-44">{{ t('user.createdAt') }}</th>
-              <th class="w-44">{{ t('user.updatedAt') }}</th>
-              <th class="w-36">{{ t('user.actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in tableData" :key="row.id">
-              <td>{{ row.id }}</td>
-              <td class="font-medium">{{ row.username }}</td>
-              <td>{{ row.nickname || '-' }}</td>
-              <td>
-                <span :class="['badge badge-sm', row.status === 1 ? 'badge-success' : 'badge-ghost']">
-                  {{ row.status === 1 ? t('common.enabled') : t('common.disabled') }}
-                </span>
-              </td>
-              <td class="whitespace-nowrap">{{ formatTime(row.createTime) }}</td>
-              <td class="whitespace-nowrap">{{ formatTime(row.updateTime) }}</td>
-              <td>
-                <div class="flex items-center gap-1">
-                  <button
-                    v-permission="'user:update'"
-                    class="btn btn-ghost btn-xs"
-                    @click="openEdit(row)"
-                  >
-                    <Pencil class="size-3.5" />
-                    {{ t('common.edit') }}
-                  </button>
-                  <button
-                    v-permission="'user:delete'"
-                    class="btn btn-ghost btn-xs text-error"
-                    @click="handleDelete(row)"
-                  >
-                    <Trash2 class="size-3.5" />
-                    {{ t('common.delete') }}
-                  </button>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="loading">
-              <td colspan="7" class="py-12 text-center">
-                <span class="loading loading-spinner loading-md"></span>
-              </td>
-            </tr>
-            <tr v-else-if="tableData.length === 0">
-              <td colspan="7" class="py-12 text-center text-base-content/50">
-                {{ hasFilters ? t('user.noMatches') : t('user.noData') }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <div class="flex items-center gap-3 text-base-content/60">
-          <span>{{ t('user.total', { total }) }}</span>
-          <select
-            v-model.number="pageQuery.size"
-            class="select select-bordered select-sm w-36"
-            :aria-label="t('user.pageSize')"
-            @change="handleSizeChange"
-          >
-            <option :value="10">{{ t('user.perPage', { size: 10 }) }}</option>
-            <option :value="20">{{ t('user.perPage', { size: 20 }) }}</option>
-            <option :value="50">{{ t('user.perPage', { size: 50 }) }}</option>
-            <option :value="100">{{ t('user.perPage', { size: 100 }) }}</option>
-          </select>
-        </div>
-        <div class="join">
-          <button
-            class="join-item btn btn-sm"
-            :disabled="pageQuery.current <= 1"
-            @click="handleCurrentChange(pageQuery.current - 1)"
-          >
-            <ChevronLeft class="size-4" />
-            {{ t('user.previous') }}
-          </button>
-          <button class="join-item btn btn-sm btn-active pointer-events-none">
-            {{ pageQuery.current }} / {{ totalPages }}
-          </button>
-          <button
-            class="join-item btn btn-sm"
-            :disabled="pageQuery.current >= totalPages"
-            @click="handleCurrentChange(pageQuery.current + 1)"
-          >
-            {{ t('user.next') }}
-            <ChevronRight class="size-4" />
-          </button>
-        </div>
-      </div>
+      <NDataTable
+        remote
+        size="small"
+        :data="tableData"
+        :columns="columns"
+        :loading="loading"
+        :pagination="pagination"
+        :row-key="(row: SysUser) => row.id ?? 0"
+        @update:page="onPageChange"
+        @update:page-size="onPageSizeChange"
+      >
+        <template #empty>
+          <div class="py-10 text-center text-sm opacity-60">
+            {{ hasFilters ? t('user.noMatches') : t('user.noData') }}
+          </div>
+        </template>
+      </NDataTable>
     </div>
 
-    <dialog
-      ref="dialogRef"
-      class="modal"
-      @cancel.prevent="dialogVisible = false"
-      @close="dialogVisible = false"
+    <NModal
+      :show="dialogVisible"
+      preset="card"
+      :title="dialogMode === 'create' ? t('user.create') : t('user.edit')"
+      :closable="!submitting"
+      :mask-closable="!submitting"
+      style="width: 480px; max-width: 92vw"
+      @update:show="(value: boolean) => { if (!value) closeEditor() }"
     >
-      <div class="modal-box w-11/12 max-w-md">
-        <h3 class="text-lg font-semibold">
-          {{ dialogMode === 'create' ? t('user.create') : t('user.edit') }}
-        </h3>
-
-        <form class="mt-5 space-y-4" novalidate @submit.prevent="onSubmit">
-          <div>
-            <label class="mb-2 block text-sm font-medium" for="user-username">
-              {{ t('user.username') }}
-            </label>
-            <input
-              id="user-username"
-              v-model="username"
-              type="text"
-              class="input w-full"
-              :disabled="dialogMode === 'edit'"
-              :placeholder="t('user.usernamePlaceholder')"
-            />
-            <p v-if="errors.username" class="mt-1.5 text-xs text-error">{{ errors.username }}</p>
-          </div>
-
-          <div>
-            <label class="mb-2 block text-sm font-medium" for="user-nickname">
-              {{ t('user.nickname') }}
-            </label>
-            <input
-              id="user-nickname"
-              v-model="nickname"
-              type="text"
-              class="input w-full"
-              :placeholder="t('user.nicknamePlaceholder')"
-            />
-          </div>
-
+      <NForm label-placement="top" @submit.prevent="onSubmit">
+        <NFormItem
+          :label="t('user.username')"
+          :validation-status="usernameError ? 'error' : undefined"
+          :feedback="usernameError"
+        >
+          <NInput
+            v-model:value="editorForm.username"
+            :disabled="submitting || dialogMode === 'edit'"
+            :placeholder="t('user.usernamePlaceholder')"
+          />
+        </NFormItem>
+        <NFormItem :label="t('user.nickname')">
+          <NInput
+            v-model:value="editorForm.nickname"
+            :placeholder="t('user.nicknamePlaceholder')"
+            :disabled="submitting"
+          />
+        </NFormItem>
+        <NFormItem v-if="dialogMode === 'create'" :label="t('user.password')">
+          <NInput
+            v-model:value="editorForm.password"
+            type="password"
+            show-password-on="click"
+            :placeholder="t('user.passwordPlaceholder')"
+            :disabled="submitting"
+          />
+        </NFormItem>
+        <NFormItem
+          v-if="dialogMode === 'create'"
+          :label="t('user.passwordConfirm')"
+          :validation-status="passwordFeedback ? 'error' : undefined"
+          :feedback="passwordFeedback"
+        >
+          <NInput
+            v-model:value="editorForm.passwordConfirm"
+            type="password"
+            show-password-on="click"
+            :placeholder="t('user.passwordConfirmPlaceholder')"
+            :disabled="submitting"
+          />
+        </NFormItem>
+        <NFormItem :label="t('user.status')">
           <div class="flex items-center gap-3">
-            <span class="text-sm font-medium">{{ t('user.status') }}</span>
-            <input
-              v-model="statusOn"
-              type="checkbox"
-              class="toggle toggle-primary"
-              :aria-label="t('user.status')"
+            <NSwitch
+              v-model:value="editorForm.status"
+              :checked-value="1"
+              :unchecked-value="0"
+              :disabled="submitting || editingUser?.id === 1"
             />
-            <span class="text-sm text-base-content/60">
-              {{ statusOn ? t('common.enabled') : t('common.disabled') }}
+            <span class="text-sm opacity-60">
+              {{ statusText(editorForm.status) }}
             </span>
           </div>
+        </NFormItem>
+      </NForm>
 
-          <div class="modal-action">
-            <button type="button" class="btn" @click="dialogVisible = false">
-              {{ t('common.cancel') }}
-            </button>
-            <button type="submit" class="btn btn-primary" :disabled="submitting">
-              <span v-if="submitting" class="loading loading-spinner loading-sm"></span>
-              {{ t('common.confirm') }}
-            </button>
-          </div>
-        </form>
-      </div>
-      <form method="dialog" class="modal-backdrop">
-        <button>{{ t('common.close') }}</button>
-      </form>
-    </dialog>
-  </div>
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2">
+          <NButton :disabled="submitting" @click="closeEditor">
+            <template #icon><X :size="16" /></template>
+            {{ t('common.cancel') }}
+          </NButton>
+          <NButton
+            v-permission="dialogMode === 'create' ? 'user:add' : 'user:update'"
+            type="primary"
+            :loading="submitting"
+            @click="onSubmit"
+          >
+            <template #icon><Save :size="16" /></template>
+            {{ t('common.confirm') }}
+          </NButton>
+        </div>
+      </template>
+    </NModal>
+
+    <NModal
+      :show="resetTarget !== null"
+      preset="card"
+      :title="t('user.resetPasswordFor', { username: resetTarget?.username ?? '' })"
+      :closable="!resetSubmitting"
+      :mask-closable="!resetSubmitting"
+      style="width: 440px; max-width: 92vw"
+      @update:show="(value: boolean) => { if (!value) closeReset() }"
+    >
+      <NForm label-placement="top" @submit.prevent="onResetSubmit">
+        <NFormItem :label="t('user.password')">
+          <NInput
+            v-model:value="resetForm.password"
+            type="password"
+            show-password-on="click"
+            :placeholder="t('user.passwordPlaceholder')"
+            :disabled="resetSubmitting"
+          />
+        </NFormItem>
+        <NFormItem
+          :label="t('user.passwordConfirm')"
+          :validation-status="resetFeedback ? 'error' : undefined"
+          :feedback="resetFeedback"
+        >
+          <NInput
+            v-model:value="resetForm.confirm"
+            type="password"
+            show-password-on="click"
+            :placeholder="t('user.passwordConfirmPlaceholder')"
+            :disabled="resetSubmitting"
+          />
+        </NFormItem>
+        <p class="text-xs opacity-60">{{ t('user.resetPasswordHint') }}</p>
+      </NForm>
+
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2">
+          <NButton :disabled="resetSubmitting" @click="closeReset">
+            <template #icon><X :size="16" /></template>
+            {{ t('common.cancel') }}
+          </NButton>
+          <NButton type="primary" :loading="resetSubmitting" @click="onResetSubmit">
+            <template #icon><KeyRound :size="16" /></template>
+            {{ t('common.confirm') }}
+          </NButton>
+        </div>
+      </template>
+    </NModal>
+
+    <UserRolesDialog :user="assignmentUser" @close="assignmentUser = null" @saved="loadData(false)" />
+  </NCard>
 </template>

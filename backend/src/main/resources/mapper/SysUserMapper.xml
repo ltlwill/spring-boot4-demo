@@ -37,4 +37,8 @@
         LIMIT 1
     </select>
 
+    <select id="lockById" resultType="com.example.demo.entity.SysUser">
+        SELECT id, username, nickname, status, version FROM sys_user
+        WHERE id = #{id} AND deleted = 0 FOR UPDATE
+    </select>
 </mapper>

@@ -2,6 +2,7 @@ package com.example.demo.service;
 
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.example.demo.entity.SysUser;
+import com.example.demo.dto.UserRequest;
 
 /**
  * 系统用户业务接口。
@@ -34,4 +35,28 @@ public interface SysUserService extends IService<SysUser> {
      * @return 本地用户
      */
     SysUser getOrCreateWecomUser(String wecomUserId, String nickname);
+
+    boolean createManagedUser(UserRequest request);
+
+    boolean updateManagedUser(UserRequest request);
+
+    boolean removeManagedUser(long id);
+
+    /**
+     * 校验账号密码并返回用户；旧版明文密码会在登录成功后自动升级为 BCrypt。
+     *
+     * @param username    用户名
+     * @param rawPassword 明文密码
+     * @return 校验通过的用户
+     */
+    SysUser authenticate(String username, String rawPassword);
+
+    /**
+     * 重置用户密码（BCrypt 加密存储）。
+     *
+     * @param id          用户 ID
+     * @param rawPassword 新明文密码
+     * @return 是否成功
+     */
+    boolean resetPassword(long id, String rawPassword);
 }
