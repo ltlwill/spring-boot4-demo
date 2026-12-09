@@ -2,15 +2,16 @@ package com.fourdspace.admin.config;
 
 import cn.dev33.satoken.stp.StpInterface;
 import com.baomidou.dynamic.datasource.annotation.DS;
-import com.fourdspace.admin.mapper.SysMenuMapper;
-import com.fourdspace.admin.mapper.SysRoleMapper;
+import com.fourdspace.admin.common.constant.DataSourceNames;
+import com.fourdspace.admin.mapper.system.menu.SysMenuMapper;
+import com.fourdspace.admin.mapper.system.role.SysRoleMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 @Component
-@DS("master")
+@DS(DataSourceNames.MASTER)
 @RequiredArgsConstructor
 public class StpInterfaceImpl implements StpInterface {
     private final SysRoleMapper roleMapper;

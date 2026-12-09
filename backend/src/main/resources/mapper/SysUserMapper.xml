@@ -5,10 +5,10 @@
     与 application.yaml 中 mybatis-plus.mapper-locations=classpath*:/mapper/**/*.xml 对应。
     单表通用 CRUD 已由 MyBatis-Plus 的 BaseMapper 提供，本文件仅用于放置自定义 SQL。
 -->
-<mapper namespace="com.fourdspace.admin.mapper.SysUserMapper">
+<mapper namespace="com.fourdspace.admin.mapper.system.user.SysUserMapper">
 
     <!-- 通用查询结果映射 -->
-    <resultMap id="BaseResultMap" type="com.fourdspace.admin.entity.SysUser">
+    <resultMap id="BaseResultMap" type="com.fourdspace.admin.entity.system.user.SysUser">
         <id column="id" property="id"/>
         <result column="username" property="username"/>
         <result column="nickname" property="nickname"/>
@@ -37,7 +37,7 @@
         LIMIT 1
     </select>
 
-    <select id="lockById" resultType="com.fourdspace.admin.entity.SysUser">
+    <select id="lockById" resultType="com.fourdspace.admin.entity.system.user.SysUser">
         SELECT id, username, nickname, status, version FROM sys_user
         WHERE id = #{id} AND deleted = 0 FOR UPDATE
     </select>

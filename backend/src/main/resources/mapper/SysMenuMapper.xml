@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.fourdspace.admin.mapper.SysMenuMapper">
+<mapper namespace="com.fourdspace.admin.mapper.system.menu.SysMenuMapper">
     <select id="selectPermissionsByUser" resultType="java.lang.String">
         SELECT DISTINCT m.permission FROM sys_menu m
         JOIN sys_role_menu rm ON rm.menu_id = m.id
@@ -18,7 +18,7 @@
           AND (status = 1 OR builtin = 1)
         ORDER BY permission
     </select>
-    <select id="selectMenusByUser" resultType="com.fourdspace.admin.entity.SysMenu">
+    <select id="selectMenusByUser" resultType="com.fourdspace.admin.entity.system.menu.SysMenu">
         SELECT DISTINCT m.* FROM sys_menu m
         JOIN sys_role_menu rm ON rm.menu_id = m.id
         JOIN sys_role r ON r.id = rm.role_id
