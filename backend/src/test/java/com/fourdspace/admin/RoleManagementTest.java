@@ -267,6 +267,8 @@ class RoleManagementTest {
     void passwordResetRequiresPermissionAndReplacesTheStoredHash() throws Exception {
         assertCode(request("PUT", "/users/2/password", reader, Map.of("password", "newpass1")), 403);
         assertThat(request("PUT", "/users/2/password", admin, Map.of("password", "123")).getInt("code")).isNotEqualTo(200);
+        assertThat(request("PUT", "/users/2/password", admin, Map.of("password", "abcdef")).getInt("code")).isNotEqualTo(200);
+        assertThat(request("PUT", "/users/2/password", admin, Map.of("password", "123456")).getInt("code")).isNotEqualTo(200);
         assertCode(request("PUT", "/users/2/password", admin, Map.of("password", "newpass1")), 200);
         assertThat(jdbc.queryForObject("SELECT password FROM sys_user WHERE id = 2", String.class)).startsWith("$2");
         assertCode(request("POST", "/auth/login", null, Map.of("username", "reader", "password", "newpass1")), 200);

@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Param;
  * 系统用户 Mapper。
  *
  * <p>继承 MyBatis-Plus {@link BaseMapper} 获得单表 CRUD 能力；
- * 自定义 SQL 写在 resources/mapper/SysUserMapper.xml 中。</p>
+ * 自定义 SQL 写在 resources/mapper/system/user/SysUserMapper.xml 中。</p>
  *
  * @author 4dspace
  */

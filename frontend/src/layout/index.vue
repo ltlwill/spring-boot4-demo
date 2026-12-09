@@ -4,7 +4,6 @@ import type { Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import {
-  Check,
   ChevronDown,
   ChevronsLeft,
   ChevronsRight,
@@ -15,7 +14,9 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RotateCw,
+  Settings,
   Sun,
+  User,
   X,
 } from 'lucide-vue-next'
 import { NDropdown } from 'naive-ui'
@@ -34,7 +35,9 @@ import { useUserStore } from '@/stores/user'
 import { confirm } from '@/composables/confirm'
 import { resolveTitle, t } from '@/i18n'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
+import SettingsDrawer from '@/components/SettingsDrawer.vue'
 import SidebarMenu from '@/components/SidebarMenu.vue'
+import UserProfileDialog from '@/components/UserProfileDialog.vue'
 import type { SidebarNode } from '@/utils/sidebar-menu'
 import type { SidebarVariant } from '@/theme/sidebar'
 
@@ -114,70 +117,23 @@ const sidebarVariant = computed<SidebarVariant>(() =>
   appStore.isDark ? 'panel' : appStore.sidebarStyle === 'light' ? 'light' : 'neutral',
 )
 
-function checkIcon(active: boolean): (() => ReturnType<typeof h>) | undefined {
-  return active ? () => h(Check, { size: 16 }) : undefined
-}
-
 const avatarMenuOptions = computed<DropdownOption[]>(() => [
-  {
-    type: 'group',
-    key: 'sidebar-group',
-    label: appStore.isDark
-      ? `${t('layout.sidebarStyle')} · ${t('layout.sidebarFixedDark')}`
-      : t('layout.sidebarStyle'),
-    children: [
-      {
-        key: 'sidebar-dark',
-        label: t('layout.sidebarDark'),
-        disabled: appStore.isDark,
-        icon: checkIcon(!appStore.isDark && appStore.sidebarStyle === 'dark'),
-      },
-      {
-        key: 'sidebar-light',
-        label: t('layout.sidebarLight'),
-        disabled: appStore.isDark,
-        icon: checkIcon(!appStore.isDark && appStore.sidebarStyle === 'light'),
-      },
-    ],
-  },
-  {
-    type: 'group',
-    key: 'tab-group',
-    label: t('layout.tabMode'),
-    children: [
-      { key: 'tab-single', label: t('layout.tabSingle'), icon: checkIcon(appStore.tabMode === 'single') },
-      { key: 'tab-multi', label: t('layout.tabMulti'), icon: checkIcon(appStore.tabMode === 'multi') },
-    ],
-  },
+  { key: 'profile', label: t('profile.title'), icon: () => h(User, { size: 16 }) },
   { type: 'divider', key: 'divider' },
   { key: 'logout', label: t('layout.logout'), icon: () => h(LogOut, { size: 16 }) },
 ])
 
-function onAvatarSelect(key: string): void {
-  switch (key) {
-    case 'sidebar-dark':
-      chooseSidebarStyle('dark')
-      break
-    case 'sidebar-light':
-      chooseSidebarStyle('light')
-      break
-    case 'tab-single':
-      chooseTabMode('single')
-      break
-    case 'tab-multi':
-      chooseTabMode('multi')
-      break
-    case 'logout':
-      void onLogout()
-      break
-  }
-}
+const settingsVisible = ref(false)
+const profileVisible = ref(false)
 
-function chooseSidebarStyle(style: 'dark' | 'light'): void {
-  if (appStore.isDark) {
+function onAvatarSelect(key: string): void {
+  if (key === 'profile') {
+    profileVisible.value = true
     return
   }
-  appStore.setSidebarStyle(style)
+  if (key === 'logout') {
+    void onLogout()
+  }
 }
 
 const tabsStore = useTabsStore()
@@ -223,10 +179,6 @@ watch(
   },
   { immediate: true },
 )
-
-function chooseTabMode(mode: 'single' | 'multi'): void {
-  appStore.setTabMode(mode)
-}
 
 function closeTab(tab: PageTab): void {
   const index = tabsStore.tabs.findIndex((item) => item.path === tab.path)
@@ -468,6 +420,13 @@ async function onLogout(): Promise<void> {
             <Sun v-if="appStore.isDark" class="size-5" />
             <Moon v-else class="size-5" />
           </button>
+          <button
+            class="btn btn-square btn-ghost btn-sm"
+            :aria-label="t('settings.open')"
+            @click="settingsVisible = true"
+          >
+            <Settings class="size-5" />
+          </button>
           <NDropdown trigger="click" placement="bottom-end" :options="avatarMenuOptions" @select="onAvatarSelect">
             <button
               type="button"
@@ -533,6 +492,9 @@ async function onLogout(): Promise<void> {
         </router-view>
       </main>
     </div>
+
+    <SettingsDrawer v-model:show="settingsVisible" />
+    <UserProfileDialog v-model:show="profileVisible" />
 
     <Teleport to="body">
       <div

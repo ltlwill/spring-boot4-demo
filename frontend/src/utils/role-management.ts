@@ -46,6 +46,10 @@ export function canToggleRole(role: SysRole, selected: number[], userId: number,
   return role.status === 1 || selected.includes(role.id)
 }
 
+export function isAdminAssignmentLocked(roles: SysRole[], userId: number, actorRoles: string[]): boolean {
+  return roles.some(role => role.roleCode === 'admin' && role.status === 1 && !canToggleRole(role, [], userId, actorRoles))
+}
+
 export function roleSelectionError(selected: number[], original: number[], options: SysRole[], userId: number, actorRoles: string[]): MessageKey | undefined {
   const admin = options.find(role => role.roleCode === 'admin')
   if (userId === 1 && (!admin || !selected.includes(admin.id))) return 'assignment.adminRequired'
@@ -56,12 +60,55 @@ export function roleSelectionError(selected: number[], original: number[], optio
   })) return 'assignment.unavailable'
 }
 
+export type RoleGroupKey = 'selected' | 'enabled' | 'disabled'
+
+export interface RoleGroup {
+  key: RoleGroupKey
+  roles: SysRole[]
+}
+
+export function filterRoles(roles: SysRole[], query: string): SysRole[] {
+  const keyword = query.trim().toLowerCase()
+  if (!keyword) return roles
+  return roles.filter(role =>
+    role.roleName.toLowerCase().includes(keyword) || role.roleCode.toLowerCase().includes(keyword))
+}
+
+export function groupRolesForAssignment(roles: SysRole[], selected: number[]): RoleGroup[] {
+  const picked = new Set(selected)
+  const groups: RoleGroup[] = [
+    { key: 'selected', roles: [] },
+    { key: 'enabled', roles: [] },
+    { key: 'disabled', roles: [] },
+  ]
+  for (const role of roles) {
+    const group = picked.has(role.id) ? groups[0] : role.status === 1 ? groups[1] : groups[2]
+    group.roles.push(role)
+  }
+  return groups.filter(group => group.roles.length > 0)
+}
+
 export function canGrantPermissions(selected: string[], actorRoles: string[], actorPermissions: string[]): boolean {
   return actorRoles.includes('admin') || selected.every(permission => actorPermissions.includes(permission))
 }
 
+const PASSWORD_PATTERN = /^(?=.*[A-Za-z])(?=.*\d).{6,64}$/
+
+export type PasswordStrength = 'weak' | 'medium' | 'strong'
+
+export function passwordStrength(password: string): PasswordStrength | undefined {
+  if (!password) return undefined
+  if (!PASSWORD_PATTERN.test(password)) return 'weak'
+  const varied = /[a-z]/.test(password) && /[A-Z]/.test(password) || /[^A-Za-z0-9]/.test(password)
+  return password.length >= 10 && varied ? 'strong' : 'medium'
+}
+
+export function passwordStrengthError(password: string): MessageKey | undefined {
+  return PASSWORD_PATTERN.test(password) ? undefined : 'user.passwordWeak'
+}
+
 export function passwordError(password: string, confirm: string): MessageKey | undefined {
-  if (password.length < 6 || password.length > 64) return 'user.passwordRequired'
-  if (password !== confirm) return 'user.passwordMismatch'
-  return undefined
+  const strength = passwordStrengthError(password)
+  if (strength) return strength
+  return password !== confirm ? 'user.passwordMismatch' : undefined
 }

@@ -33,9 +33,10 @@ import { confirm } from '@/composables/confirm'
 import { t } from '@/i18n'
 import { usePageAccess } from '@/composables/usePageAccess'
 import { useDict } from '@/composables/useDict'
-import { canDeleteUser, passwordError, userStatusPayload } from '@/utils/role-management'
+import { canDeleteUser, passwordError, passwordStrengthError, userStatusPayload } from '@/utils/role-management'
 import DictTag from '@/components/DictTag.vue'
 import UserRolesDialog from './UserRolesDialog.vue'
+import PasswordStrengthMeter from './PasswordStrengthMeter.vue'
 
 const { store, ensureAccess } = usePageAccess('user:list')
 const { options: statusDictOptions } = useDict('common_status')
@@ -71,13 +72,21 @@ const usernameError = computed(() =>
 )
 const passwordFeedback = computed(() => {
   if (dialogMode.value !== 'create' || !attempted.value) return ''
-  const key = passwordError(editorForm.password, editorForm.passwordConfirm)
+  const key = passwordStrengthError(editorForm.password)
   return key ? t(key) : ''
+})
+const passwordConfirmFeedback = computed(() => {
+  if (dialogMode.value !== 'create' || !attempted.value) return ''
+  return editorForm.password !== editorForm.passwordConfirm ? t('user.passwordMismatch') : ''
 })
 const resetFeedback = computed(() => {
   if (!resetAttempted.value) return ''
-  const key = passwordError(resetForm.password, resetForm.confirm)
+  const key = passwordStrengthError(resetForm.password)
   return key ? t(key) : ''
+})
+const resetConfirmFeedback = computed(() => {
+  if (!resetAttempted.value) return ''
+  return resetForm.password !== resetForm.confirm ? t('user.passwordMismatch') : ''
 })
 
 const statusOptions = computed<SelectOption[]>(() => {
@@ -113,6 +122,8 @@ const columns = computed<DataTableColumns<SysUser>>(() => {
   const actions: DataTableColumns<SysUser>[number] = {
     title: t('user.actions'),
     key: 'actions',
+    width: 356,
+    fixed: 'right',
     render: (row) => {
       const buttons = []
       if (store.hasPermission('user:update')) {
@@ -175,21 +186,33 @@ const columns = computed<DataTableColumns<SysUser>>(() => {
       return h('div', { class: 'flex items-center gap-1 whitespace-nowrap' }, buttons)
     },
   }
+  const startIndex = (pageQuery.current - 1) * pageQuery.size
   return [
-    { title: 'ID', key: 'id', width: 64 },
+    {
+      title: t('common.index'),
+      key: 'index',
+      width: 48,
+      fixed: 'left',
+      render: (_row, index) => startIndex + index + 1,
+    },
     {
       title: t('user.username'),
       key: 'username',
-      minWidth: 110,
+      width: 96,
+      fixed: 'left',
       render: (row) => h('span', { class: 'font-medium' }, row.username),
     },
-    { title: t('user.nickname'), key: 'nickname', minWidth: 110, render: (row) => row.nickname || '-' },
-    { title: t('user.status'), key: 'status', width: 96, render: (row) => h(DictTag, { code: 'common_status', value: row.status }) },
-    { title: t('user.createdAt'), key: 'createTime', width: 174, render: (row) => formatTime(row.createTime) },
-    { title: t('user.updatedAt'), key: 'updateTime', width: 174, render: (row) => formatTime(row.updateTime) },
+    { title: t('user.nickname'), key: 'nickname', width: 96, fixed: 'left', render: (row) => row.nickname || '-' },
+    { title: t('user.status'), key: 'status', width: 76, render: (row) => h(DictTag, { code: 'common_status', value: row.status }) },
+    { title: t('user.createdAt'), key: 'createTime', width: 156, render: (row) => formatTime(row.createTime) },
+    { title: t('user.updatedAt'), key: 'updateTime', width: 156, render: (row) => formatTime(row.updateTime) },
     actions,
   ]
 })
+
+const tableScrollX = computed(() =>
+  columns.value.reduce((sum, column) => sum + (typeof column.width === 'number' ? column.width : 0), 0),
+)
 
 async function loadData(force = true): Promise<void> {
   if (loading.value) return
@@ -434,6 +457,7 @@ onMounted(() => {
         :columns="columns"
         :loading="loading"
         :pagination="pagination"
+        :scroll-x="tableScrollX"
         :row-key="(row: SysUser) => row.id ?? 0"
         @update:page="onPageChange"
         @update:page-size="onPageSizeChange"
@@ -474,20 +498,28 @@ onMounted(() => {
             :disabled="submitting"
           />
         </NFormItem>
-        <NFormItem v-if="dialogMode === 'create'" :label="t('user.password')">
-          <NInput
-            v-model:value="editorForm.password"
-            type="password"
-            show-password-on="click"
-            :placeholder="t('user.passwordPlaceholder')"
-            :disabled="submitting"
-          />
+        <NFormItem
+          v-if="dialogMode === 'create'"
+          :label="t('user.password')"
+          :validation-status="passwordFeedback ? 'error' : undefined"
+          :feedback="passwordFeedback"
+        >
+          <div class="w-full">
+            <NInput
+              v-model:value="editorForm.password"
+              type="password"
+              show-password-on="click"
+              :placeholder="t('user.passwordPlaceholder')"
+              :disabled="submitting"
+            />
+            <PasswordStrengthMeter :password="editorForm.password" />
+          </div>
         </NFormItem>
         <NFormItem
           v-if="dialogMode === 'create'"
           :label="t('user.passwordConfirm')"
-          :validation-status="passwordFeedback ? 'error' : undefined"
-          :feedback="passwordFeedback"
+          :validation-status="passwordConfirmFeedback ? 'error' : undefined"
+          :feedback="passwordConfirmFeedback"
         >
           <NInput
             v-model:value="editorForm.passwordConfirm"
@@ -541,19 +573,26 @@ onMounted(() => {
       @update:show="(value: boolean) => { if (!value) closeReset() }"
     >
       <NForm label-placement="top" @submit.prevent="onResetSubmit">
-        <NFormItem :label="t('user.password')">
-          <NInput
-            v-model:value="resetForm.password"
-            type="password"
-            show-password-on="click"
-            :placeholder="t('user.passwordPlaceholder')"
-            :disabled="resetSubmitting"
-          />
+        <NFormItem
+          :label="t('user.password')"
+          :validation-status="resetFeedback ? 'error' : undefined"
+          :feedback="resetFeedback"
+        >
+          <div class="w-full">
+            <NInput
+              v-model:value="resetForm.password"
+              type="password"
+              show-password-on="click"
+              :placeholder="t('user.passwordPlaceholder')"
+              :disabled="resetSubmitting"
+            />
+            <PasswordStrengthMeter :password="resetForm.password" />
+          </div>
         </NFormItem>
         <NFormItem
           :label="t('user.passwordConfirm')"
-          :validation-status="resetFeedback ? 'error' : undefined"
-          :feedback="resetFeedback"
+          :validation-status="resetConfirmFeedback ? 'error' : undefined"
+          :feedback="resetConfirmFeedback"
         >
           <NInput
             v-model:value="resetForm.confirm"

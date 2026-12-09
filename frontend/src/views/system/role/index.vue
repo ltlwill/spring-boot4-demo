@@ -91,18 +91,27 @@ function renderStatus(status?: number) {
 
 const columns = computed<DataTableColumns<SysRole>>(() => {
   const busy = loading.value || deletingId.value !== null
+  const startIndex = (pageQuery.current - 1) * pageQuery.size
   return [
-    { title: 'ID', key: 'id', width: 48 },
+    {
+      title: t('common.index'),
+      key: 'index',
+      width: 56,
+      fixed: 'left',
+      render: (_row, index) => startIndex + index + 1,
+    },
     {
       title: t('role.name'),
       key: 'roleName',
-      minWidth: 88,
+      width: 96,
+      fixed: 'left',
       render: (row) => h('span', { class: 'font-medium' }, row.roleName),
     },
     {
       title: t('role.code'),
       key: 'roleCode',
-      minWidth: 96,
+      width: 96,
+      fixed: 'left',
       render: (row) => h('code', { class: 'text-xs' }, row.roleCode),
     },
     { title: t('user.status'), key: 'status', width: 84, render: (row) => renderStatus(row.status) },
@@ -110,7 +119,7 @@ const columns = computed<DataTableColumns<SysRole>>(() => {
     {
       title: t('role.remark'),
       key: 'remark',
-      minWidth: 80,
+      width: 80,
       render: (row) => h('span', { class: 'break-words' }, row.remark || '-'),
     },
     { title: t('user.createdAt'), key: 'createTime', width: 148, render: (row) => formatTime(row.createTime) },
@@ -118,6 +127,8 @@ const columns = computed<DataTableColumns<SysRole>>(() => {
     {
       title: t('user.actions'),
       key: 'actions',
+      width: 210,
+      fixed: 'right',
       render: (row) => {
         if (!canManageRole(row)) {
           return h(
@@ -169,6 +180,10 @@ const columns = computed<DataTableColumns<SysRole>>(() => {
     },
   ]
 })
+
+const tableScrollX = computed(() =>
+  columns.value.reduce((sum, column) => sum + (typeof column.width === 'number' ? column.width : 0), 0),
+)
 
 async function loadData(force = true): Promise<void> {
   if (loading.value) return
@@ -362,6 +377,7 @@ onMounted(() => {
         :columns="columns"
         :loading="loading"
         :pagination="pagination"
+        :scroll-x="tableScrollX"
         :row-key="(row: SysRole) => row.id"
         @update:page="onPageChange"
         @update:page-size="onPageSizeChange"

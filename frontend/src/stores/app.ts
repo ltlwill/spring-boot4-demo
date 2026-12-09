@@ -34,6 +34,10 @@ export const useAppStore = defineStore('app', () => {
     sidebarCollapsed.value = !sidebarCollapsed.value
   }
 
+  function setTheme(value: Theme): void {
+    theme.value = value
+  }
+
   function toggleTheme(): void {
     theme.value = theme.value === 'dark' ? 'light' : 'dark'
   }
@@ -51,6 +55,7 @@ export const useAppStore = defineStore('app', () => {
     toggleSidebar,
     theme,
     isDark,
+    setTheme,
     toggleTheme,
     sidebarStyle,
     setSidebarStyle,

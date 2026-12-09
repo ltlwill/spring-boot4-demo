@@ -325,13 +325,37 @@ test('built-in user stays enabled and cannot be deleted', () => {
   assert.equal(policy.userStatusPayload({ id: 2, status: 0 }), 0)
 })
 
-test('password validation requires at least six characters and a matching confirmation', () => {
+test('password validation requires 6-64 characters mixing letters and digits', () => {
   assert.equal(typeof policy.passwordError, 'function')
-  assert.equal(policy.passwordError('12345', '12345'), 'user.passwordRequired')
-  assert.equal(policy.passwordError('x'.repeat(65), 'x'.repeat(65)), 'user.passwordRequired')
-  assert.equal(policy.passwordError('', ''), 'user.passwordRequired')
-  assert.equal(policy.passwordError('123456', '123457'), 'user.passwordMismatch')
-  assert.equal(policy.passwordError('123456', '123456'), undefined)
+  assert.equal(policy.passwordError('abc12', 'abc12'), 'user.passwordWeak')
+  assert.equal(policy.passwordError('abcdef', 'abcdef'), 'user.passwordWeak')
+  assert.equal(policy.passwordError('123456', '123456'), 'user.passwordWeak')
+  assert.equal(policy.passwordError('x'.repeat(64) + '1', 'x'.repeat(64) + '1'), 'user.passwordWeak')
+  assert.equal(policy.passwordError('', ''), 'user.passwordWeak')
+  assert.equal(policy.passwordError('abc123', 'abc124'), 'user.passwordMismatch')
+  assert.equal(policy.passwordError('abc123', 'abc123'), undefined)
+  assert.equal(policy.passwordError('Passw0rd!', 'Passw0rd!'), undefined)
+})
+
+test('password strength check is reported separately from the confirmation mismatch', () => {
+  assert.equal(typeof policy.passwordStrengthError, 'function')
+  assert.equal(policy.passwordStrengthError('abcdef'), 'user.passwordWeak')
+  assert.equal(policy.passwordStrengthError('123456'), 'user.passwordWeak')
+  assert.equal(policy.passwordStrengthError('Abc123'), undefined)
+})
+
+test('password strength meter grades weak, medium and strong', () => {
+  assert.equal(typeof policy.passwordStrength, 'function')
+  assert.equal(policy.passwordStrength(''), undefined)
+  assert.equal(policy.passwordStrength('abc12'), 'weak')
+  assert.equal(policy.passwordStrength('abcdef'), 'weak')
+  assert.equal(policy.passwordStrength('123456'), 'weak')
+  assert.equal(policy.passwordStrength('x'.repeat(64) + '1'), 'weak')
+  assert.equal(policy.passwordStrength('abc123'), 'medium')
+  assert.equal(policy.passwordStrength('Abc123'), 'medium')
+  assert.equal(policy.passwordStrength('abcdefgh12'), 'medium')
+  assert.equal(policy.passwordStrength('Abcdefgh12'), 'strong')
+  assert.equal(policy.passwordStrength('abcdefgh1!'), 'strong')
 })
 
 test('non-admin cannot grant permissions they do not own, including after revocation', () => {
@@ -341,4 +365,43 @@ test('non-admin cannot grant permissions they do not own, including after revoca
   assert.equal(policy.canGrantPermissions(['user:list'], ['editor'], []), false)
   assert.equal(policy.canGrantPermissions([], ['editor'], []), true)
   assert.equal(policy.canGrantPermissions(['role:grant'], ['admin'], []), true)
+})
+
+test('role search matches name and code case-insensitively and keeps order', () => {
+  assert.equal(typeof policy.filterRoles, 'function')
+  const roles = [
+    role,
+    { ...role, id: 3, roleName: '审计', roleCode: 'Audit' },
+    { ...role, id: 4, roleName: 'Guest', roleCode: 'guest' },
+  ]
+  assert.deepEqual(policy.filterRoles(roles, '  e ').map(item => item.id), [2, 4])
+  assert.deepEqual(policy.filterRoles(roles, 'AUD').map(item => item.id), [3])
+  assert.equal(policy.filterRoles(roles, '   ').length, 3)
+  assert.deepEqual(policy.filterRoles(roles, 'missing'), [])
+})
+
+test('assignment grouping puts selected first, then enabled, then disabled, dropping empty groups', () => {
+  assert.equal(typeof policy.groupRolesForAssignment, 'function')
+  const roles = [
+    { ...role, id: 1, roleName: 'Admin', roleCode: 'admin' },
+    role,
+    { ...role, id: 4, roleName: 'Guest', roleCode: 'guest', status: 0 },
+  ]
+  assert.deepEqual(policy.groupRolesForAssignment(roles, [4]).map(group => [group.key, group.roles.map(item => item.id)]), [
+    ['selected', [4]],
+    ['enabled', [1, 2]],
+  ])
+  assert.deepEqual(policy.groupRolesForAssignment(roles, [1, 2]).map(group => group.key), ['selected', 'disabled'])
+  assert.deepEqual(policy.groupRolesForAssignment([], [1]), [])
+})
+
+test('admin hint shows only when the admin checkbox is actually locked', () => {
+  assert.equal(typeof policy.isAdminAssignmentLocked, 'function')
+  const admin = { ...role, id: 1, roleCode: 'admin' }
+  assert.equal(policy.isAdminAssignmentLocked([admin, role], 1, ['admin']), true)
+  assert.equal(policy.isAdminAssignmentLocked([admin, role], 5, ['editor']), true)
+  assert.equal(policy.isAdminAssignmentLocked([admin, role], 5, ['admin']), false)
+  assert.equal(policy.isAdminAssignmentLocked([{ ...admin, status: 0 }, role], 1, ['admin']), false)
+  assert.equal(policy.isAdminAssignmentLocked([role], 1, ['admin']), false)
+  assert.equal(policy.isAdminAssignmentLocked([], 1, ['admin']), false)
 })
