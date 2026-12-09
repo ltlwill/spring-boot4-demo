@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-const policy = await import('./src/utils/page-cache.ts')
+const policy = await import('../src/utils/page-cache.ts')
 
 test('cache names are unique per route path, not per index.vue filename', () => {
   assert.equal(typeof policy.pageCacheName, 'function')

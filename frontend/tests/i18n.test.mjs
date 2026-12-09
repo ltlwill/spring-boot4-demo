@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { resolveLocale } from './src/i18n/preferences.ts'
+import { resolveLocale } from '../src/i18n/preferences.ts'
 
 const values = new Map()
 globalThis.localStorage = {
   getItem: (key) => values.get(key) ?? null,
   setItem: (key, value) => values.set(key, String(value)),
 }
-const { i18n, setLocale, t, pageTitle } = await import('./src/i18n/index.ts')
+const { i18n, setLocale, t, pageTitle } = await import('../src/i18n/index.ts')
 
 afterEach(() => {
   i18n.global.locale.value = 'zh-CN'
@@ -69,4 +69,21 @@ test('both languages have matching nonempty keys and interpolation parameters', 
       assert.deepEqual(en[namespace][key].match(/\{\w+\}/g)?.sort(), zh[namespace][key].match(/\{\w+\}/g)?.sort(), `${namespace}.${key} parameters`)
     }
   }
+})
+
+test('messages escape vue-i18n special characters so every key compiles', () => {
+  for (const locale of ['zh-CN', 'en-US']) {
+    for (const [namespace, entries] of Object.entries(i18n.global.messages.value[locale])) {
+      for (const [key, value] of Object.entries(entries)) {
+        assert.ok(
+          !value.replaceAll("{'@'}", '').includes('@'),
+          `${locale}: ${namespace}.${key} contains an unescaped @`,
+        )
+      }
+    }
+  }
+  setLocale('zh-CN')
+  assert.equal(t('user.emailPlaceholder'), '例如 name@example.com')
+  setLocale('en-US')
+  assert.equal(t('user.emailPlaceholder'), 'e.g. name@example.com')
 })

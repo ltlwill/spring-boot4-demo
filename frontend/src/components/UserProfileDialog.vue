@@ -1,12 +1,23 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { NModal } from 'naive-ui'
 import { useUserStore } from '@/stores/user'
+import { useDict } from '@/composables/useDict'
 import { t } from '@/i18n'
 
 defineProps<{ show: boolean }>()
 const emit = defineEmits<{ (event: 'update:show', value: boolean): void }>()
 
 const userStore = useUserStore()
+const { options: genderOptions, labelOf } = useDict('common_gender')
+
+const genderLabel = computed(() => {
+  if (userStore.gender === null || userStore.gender === undefined) return ''
+  if (genderOptions.value.length) return labelOf(userStore.gender)
+  return userStore.gender === 1
+    ? t('user.genderMale')
+    : userStore.gender === 2 ? t('user.genderFemale') : t('user.genderUnknown')
+})
 </script>
 
 <template>
@@ -20,11 +31,7 @@ const userStore = useUserStore()
     <table class="table table-sm">
       <tbody>
         <tr>
-          <th class="w-28 font-normal text-base-content/60">{{ t('profile.loginId') }}</th>
-          <td>{{ userStore.loginId ?? t('common.none') }}</td>
-        </tr>
-        <tr>
-          <th class="font-normal text-base-content/60">{{ t('profile.username') }}</th>
+          <th class="w-28 font-normal text-base-content/60">{{ t('profile.username') }}</th>
           <td>{{ userStore.username || t('common.none') }}</td>
         </tr>
         <tr>
@@ -32,34 +39,16 @@ const userStore = useUserStore()
           <td>{{ userStore.nickname || t('common.none') }}</td>
         </tr>
         <tr>
-          <th class="font-normal text-base-content/60">{{ t('profile.roles') }}</th>
-          <td>
-            <div class="flex flex-wrap gap-1.5">
-              <span v-for="role in userStore.roles" :key="role" class="badge badge-neutral">
-                {{ role }}
-              </span>
-              <span v-if="userStore.roles.length === 0" class="text-base-content/40">
-                {{ t('common.none') }}
-              </span>
-            </div>
-          </td>
+          <th class="font-normal text-base-content/60">{{ t('profile.gender') }}</th>
+          <td>{{ genderLabel || t('common.none') }}</td>
         </tr>
         <tr>
-          <th class="font-normal text-base-content/60">{{ t('profile.permissions') }}</th>
-          <td>
-            <div class="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-              <span
-                v-for="permission in userStore.permissions"
-                :key="permission"
-                class="badge badge-success badge-outline"
-              >
-                {{ permission }}
-              </span>
-              <span v-if="userStore.permissions.length === 0" class="text-base-content/40">
-                {{ t('common.none') }}
-              </span>
-            </div>
-          </td>
+          <th class="font-normal text-base-content/60">{{ t('profile.phone') }}</th>
+          <td>{{ userStore.phone || t('common.none') }}</td>
+        </tr>
+        <tr>
+          <th class="font-normal text-base-content/60">{{ t('profile.email') }}</th>
+          <td class="break-all">{{ userStore.email || t('common.none') }}</td>
         </tr>
       </tbody>
     </table>

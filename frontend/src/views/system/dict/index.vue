@@ -27,6 +27,8 @@ import {
   NInputNumber,
   NModal,
   NPopconfirm,
+  NRadio,
+  NRadioGroup,
   NSelect,
 } from 'naive-ui'
 import type { DataTableColumns, PaginationProps, SelectOption } from 'naive-ui'
@@ -142,6 +144,7 @@ const columns = computed<DataTableColumns<SysDictType>>(() => {
     title: t('dict.actions'),
     key: 'actions',
     width: 100,
+    fixed: 'right',
     render: (row) => {
       const buttons = []
       if (store.hasPermission('dict:update')) {
@@ -206,7 +209,8 @@ const columns = computed<DataTableColumns<SysDictType>>(() => {
     {
       title: t('dict.name'),
       key: 'dictName',
-      minWidth: 140,
+      width: 180,
+      fixed: 'left',
       render: (row) => h('div', { class: 'flex min-w-0 flex-col gap-0.5' }, [
         h('span', { class: 'break-words font-medium' }, row.dictName),
         row.dictNameEn
@@ -600,6 +604,7 @@ onMounted(() => {
         :data="tableData"
         :columns="columns"
         :loading="loading"
+        :scroll-x="820"
         :pagination="pagination"
         :row-key="(row: SysDictType) => row.id"
         @update:page="onPageChange"
@@ -685,6 +690,7 @@ onMounted(() => {
             <NInput
               v-model:value="draft.dictName"
               maxlength="64"
+              clearable
               :disabled="submitting"
               :placeholder="t('dict.namePlaceholder')"
             />
@@ -697,6 +703,7 @@ onMounted(() => {
             <NInput
               v-model:value="draft.dictNameEn"
               maxlength="64"
+              clearable
               :disabled="submitting"
               :placeholder="t('dict.nameEnPlaceholder')"
             />
@@ -711,6 +718,7 @@ onMounted(() => {
           <NInput
             v-model:value="draft.dictCode"
             maxlength="64"
+            clearable
             :disabled="submitting || editing !== null"
             :placeholder="t('dict.codePlaceholder')"
           />
@@ -722,7 +730,11 @@ onMounted(() => {
             :validation-status="errors.status ? 'error' : undefined"
             :feedback="typeFeedback('status')"
           >
-            <NSelect v-model:value="draft.status" :options="statusOptions" :disabled="submitting" />
+            <NRadioGroup v-model:value="draft.status" :disabled="submitting">
+              <NRadio v-for="option in statusOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </NRadio>
+            </NRadioGroup>
           </NFormItem>
           <NFormItem
             :label="t('dict.sort')"
@@ -750,6 +762,7 @@ onMounted(() => {
           <NInput
             v-model:value="draft.remark"
             type="textarea"
+            clearable
             :rows="3"
             maxlength="255"
             :placeholder="t('dict.remarkPlaceholder')"
@@ -791,6 +804,7 @@ onMounted(() => {
             <NInput
               v-model:value="itemDraft.itemValue"
               maxlength="64"
+              clearable
               :disabled="itemSubmitting"
               :placeholder="t('dict.itemValuePlaceholder')"
             />
@@ -822,6 +836,7 @@ onMounted(() => {
             <NInput
               v-model:value="itemDraft.itemLabel"
               maxlength="64"
+              clearable
               :disabled="itemSubmitting"
               :placeholder="t('dict.itemLabelPlaceholder')"
             />
@@ -834,6 +849,7 @@ onMounted(() => {
             <NInput
               v-model:value="itemDraft.itemLabelEn"
               maxlength="64"
+              clearable
               :disabled="itemSubmitting"
               :placeholder="t('dict.itemLabelEnPlaceholder')"
             />
@@ -857,7 +873,11 @@ onMounted(() => {
             :validation-status="itemErrors.status ? 'error' : undefined"
             :feedback="itemFeedback('status')"
           >
-            <NSelect v-model:value="itemDraft.status" :options="statusOptions" :disabled="itemSubmitting" />
+            <NRadioGroup v-model:value="itemDraft.status" :disabled="itemSubmitting">
+              <NRadio v-for="option in statusOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </NRadio>
+            </NRadioGroup>
           </NFormItem>
         </div>
       </NForm>

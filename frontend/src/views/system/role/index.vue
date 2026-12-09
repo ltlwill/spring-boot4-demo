@@ -23,6 +23,8 @@ import {
   NInput,
   NInputNumber,
   NModal,
+  NRadio,
+  NRadioGroup,
   NSelect,
   NTag,
 } from 'naive-ui'
@@ -405,14 +407,14 @@ onMounted(() => {
           :validation-status="errors.roleName ? 'error' : undefined"
           :feedback="feedback('roleName')"
         >
-          <NInput v-model:value="draft.roleName" maxlength="64" :placeholder="t('role.namePlaceholder')" :disabled="submitting" />
+          <NInput v-model:value="draft.roleName" maxlength="64" clearable :placeholder="t('role.namePlaceholder')" :disabled="submitting" />
         </NFormItem>
         <NFormItem
           :label="t('role.code')"
           :validation-status="errors.roleCode ? 'error' : undefined"
           :feedback="feedback('roleCode') || t('role.codeHint')"
         >
-          <NInput v-model:value="draft.roleCode" maxlength="64" :placeholder="t('role.codePlaceholder')" :disabled="submitting" />
+          <NInput v-model:value="draft.roleCode" maxlength="64" clearable :placeholder="t('role.codePlaceholder')" :disabled="submitting" />
         </NFormItem>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <NFormItem
@@ -420,7 +422,11 @@ onMounted(() => {
             :validation-status="errors.status ? 'error' : undefined"
             :feedback="feedback('status')"
           >
-            <NSelect v-model:value="draft.status" :options="editorStatusOptions" :disabled="submitting" />
+            <NRadioGroup v-model:value="draft.status" :disabled="submitting">
+              <NRadio v-for="option in editorStatusOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </NRadio>
+            </NRadioGroup>
           </NFormItem>
           <NFormItem
             :label="t('role.sort')"
@@ -447,6 +453,7 @@ onMounted(() => {
           <NInput
             v-model:value="draft.remark"
             type="textarea"
+            clearable
             :rows="3"
             maxlength="255"
             :disabled="submitting"

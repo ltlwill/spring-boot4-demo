@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
 
-const { useTabsStore } = await import('./src/stores/tabs.ts')
+const { useTabsStore } = await import('../src/stores/tabs.ts')
 
 function newStore() {
   setActivePinia(createPinia())

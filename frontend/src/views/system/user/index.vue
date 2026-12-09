@@ -23,8 +23,9 @@ import {
   NFormItem,
   NInput,
   NModal,
+  NRadio,
+  NRadioGroup,
   NSelect,
-  NSwitch,
 } from 'naive-ui'
 import type { DataTableColumns, PaginationProps, SelectOption } from 'naive-ui'
 import { createUserApi, deleteUserApi, pageUsersApi, resetUserPasswordApi, updateUserApi } from '@/api/user'
@@ -40,6 +41,7 @@ import PasswordStrengthMeter from './PasswordStrengthMeter.vue'
 
 const { store, ensureAccess } = usePageAccess('user:list')
 const { options: statusDictOptions } = useDict('common_status')
+const { options: genderDictOptions } = useDict('common_gender')
 const assignmentUser = ref<SysUser | null>(null)
 const editingUser = ref<SysUser | null>(null)
 const deletingId = ref<number | null>(null)
@@ -47,20 +49,24 @@ const loading = ref(false)
 const tableData = ref<SysUser[]>([])
 const total = ref(0)
 const pageQuery = reactive({ current: 1, size: 10 })
-const filters = reactive<{ username: string; nickname: string; status: '' | '0' | '1' }>({
+const filters = reactive<{ username: string; nickname: string; phone: string; status: '' | '0' | '1' }>({
   username: '',
   nickname: '',
+  phone: '',
   status: '',
 })
 const hasFilters = computed(
-  () => Boolean(filters.username.trim() || filters.nickname.trim() || filters.status !== ''),
+  () => Boolean(filters.username.trim() || filters.nickname.trim() || filters.phone.trim() || filters.status !== ''),
 )
 
 const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
 const submitting = ref(false)
 const attempted = ref(false)
-const editorForm = reactive({ username: '', nickname: '', status: 1, password: '', passwordConfirm: '' })
+const editorForm = reactive({ username: '', nickname: '', phone: '', gender: 0, email: '', remark: '', status: 1, password: '', passwordConfirm: '' })
+
+const PHONE_RE = /^1[3-9]\d{9}$/
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const resetTarget = ref<SysUser | null>(null)
 const resetForm = reactive({ password: '', confirm: '' })
@@ -69,6 +75,12 @@ const resetSubmitting = ref(false)
 
 const usernameError = computed(() =>
   attempted.value && !editorForm.username.trim() ? t('user.usernamePlaceholder') : '',
+)
+const phoneFeedback = computed(() =>
+  attempted.value && editorForm.phone.trim() && !PHONE_RE.test(editorForm.phone.trim()) ? t('user.phoneInvalid') : '',
+)
+const emailFeedback = computed(() =>
+  attempted.value && editorForm.email.trim() && !EMAIL_RE.test(editorForm.email.trim()) ? t('user.emailInvalid') : '',
 )
 const passwordFeedback = computed(() => {
   if (dialogMode.value !== 'create' || !attempted.value) return ''
@@ -99,6 +111,30 @@ const statusOptions = computed<SelectOption[]>(() => {
   return [{ label: t('user.allStatuses'), value: '' }, ...items]
 })
 
+const statusRadioOptions = computed(() =>
+  statusDictOptions.value.length
+    ? statusDictOptions.value.map(option => ({ label: option.label, value: Number(option.value) }))
+    : [
+        { label: t('common.enabled'), value: 1 },
+        { label: t('common.disabled'), value: 0 },
+      ],
+)
+
+const genderOptions = computed<SelectOption[]>(() =>
+  genderDictOptions.value.length
+    ? genderDictOptions.value.map(option => ({ label: option.label, value: Number(option.value) }))
+    : [
+        { label: t('user.genderUnknown'), value: 0 },
+        { label: t('user.genderMale'), value: 1 },
+        { label: t('user.genderFemale'), value: 2 },
+      ],
+)
+
+function genderText(value?: number | null): string {
+  const hit = genderOptions.value.find(option => option.value === value)
+  return hit ? String(hit.label) : '-'
+}
+
 const pagination = computed<PaginationProps>(() => ({
   page: pageQuery.current,
   pageSize: pageQuery.size,
@@ -110,11 +146,6 @@ const pagination = computed<PaginationProps>(() => ({
 
 function formatTime(value?: string): string {
   return value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-'
-}
-
-function statusText(value: number): string {
-  return statusDictOptions.value.find(option => option.value === String(value))?.label
-    ?? (value === 1 ? t('common.enabled') : t('common.disabled'))
 }
 
 const columns = computed<DataTableColumns<SysUser>>(() => {
@@ -203,6 +234,16 @@ const columns = computed<DataTableColumns<SysUser>>(() => {
       render: (row) => h('span', { class: 'font-medium' }, row.username),
     },
     { title: t('user.nickname'), key: 'nickname', width: 96, fixed: 'left', render: (row) => row.nickname || '-' },
+    { title: t('user.phone'), key: 'phone', width: 120, render: (row) => row.phone || '-' },
+    {
+      title: t('user.gender'),
+      key: 'gender',
+      width: 76,
+      render: (row) => genderDictOptions.value.length
+        ? h(DictTag, { code: 'common_gender', value: row.gender })
+        : genderText(row.gender),
+    },
+    { title: t('user.email'), key: 'email', width: 180, render: (row) => row.email || '-' },
     { title: t('user.status'), key: 'status', width: 76, render: (row) => h(DictTag, { code: 'common_status', value: row.status }) },
     { title: t('user.createdAt'), key: 'createTime', width: 156, render: (row) => formatTime(row.createTime) },
     { title: t('user.updatedAt'), key: 'updateTime', width: 156, render: (row) => formatTime(row.updateTime) },
@@ -224,6 +265,7 @@ async function loadData(force = true): Promise<void> {
       size: pageQuery.size,
       ...(filters.username.trim() ? { username: filters.username.trim() } : {}),
       ...(filters.nickname.trim() ? { nickname: filters.nickname.trim() } : {}),
+      ...(filters.phone.trim() ? { phone: filters.phone.trim() } : {}),
       ...(filters.status !== '' ? { status: Number(filters.status) } : {}),
     })
     tableData.value = res.records ?? []
@@ -250,6 +292,7 @@ function handleReset(): void {
   if (loading.value) return
   filters.username = ''
   filters.nickname = ''
+  filters.phone = ''
   filters.status = ''
   pageQuery.current = 1
   void loadData()
@@ -272,7 +315,7 @@ function openCreate(): void {
   if (loading.value || !store.hasPermission('user:add')) return
   editingUser.value = null
   dialogMode.value = 'create'
-  Object.assign(editorForm, { username: '', nickname: '', status: 1, password: '', passwordConfirm: '' })
+  Object.assign(editorForm, { username: '', nickname: '', phone: '', gender: 0, email: '', remark: '', status: 1, password: '', passwordConfirm: '' })
   attempted.value = false
   dialogVisible.value = true
 }
@@ -284,6 +327,10 @@ function openEdit(row: SysUser): void {
   Object.assign(editorForm, {
     username: row.username,
     nickname: row.nickname ?? '',
+    phone: row.phone ?? '',
+    gender: row.gender ?? 0,
+    email: row.email ?? '',
+    remark: row.remark ?? '',
     status: userStatusPayload(row) ?? 1,
     password: '',
     passwordConfirm: '',
@@ -330,14 +377,22 @@ async function onSubmit(): Promise<void> {
   if (submitting.value) return
   attempted.value = true
   if (!editorForm.username.trim()) return
+  if (phoneFeedback.value || emailFeedback.value) return
   if (dialogMode.value === 'create' && passwordError(editorForm.password, editorForm.passwordConfirm)) return
   submitting.value = true
   try {
     if (!await ensureAccess(dialogMode.value === 'create' ? 'user:add' : 'user:update')) return
+    const profile = {
+      nickname: editorForm.nickname,
+      phone: editorForm.phone.trim() || undefined,
+      gender: editorForm.gender,
+      email: editorForm.email.trim() || undefined,
+      remark: editorForm.remark.trim() || undefined,
+    }
     if (dialogMode.value === 'create') {
       await createUserApi({
         username: editorForm.username,
-        nickname: editorForm.nickname,
+        ...profile,
         status: editorForm.status,
         password: editorForm.password,
       })
@@ -347,7 +402,7 @@ async function onSubmit(): Promise<void> {
       await updateUserApi({
         ...current,
         username: editorForm.username,
-        nickname: editorForm.nickname,
+        ...profile,
         status: userStatusPayload({ id: current?.id, status: editorForm.status }),
       })
       toast.success(t('user.updateSuccess'))
@@ -429,6 +484,17 @@ onMounted(() => {
             :aria-label="t('user.nickname')"
           />
         </div>
+        <div class="w-full sm:w-40">
+          <NInput
+            v-model:value="filters.phone"
+            class="w-full"
+            size="small"
+            clearable
+            :disabled="loading"
+            :placeholder="t('user.phone')"
+            :aria-label="t('user.phone')"
+          />
+        </div>
         <div class="w-full sm:w-32">
           <NSelect
             :value="filters.status"
@@ -476,10 +542,10 @@ onMounted(() => {
       :title="dialogMode === 'create' ? t('user.create') : t('user.edit')"
       :closable="!submitting"
       :mask-closable="!submitting"
-      style="width: 480px; max-width: 92vw"
+      style="width: 680px; max-width: 92vw"
       @update:show="(value: boolean) => { if (!value) closeEditor() }"
     >
-      <NForm label-placement="top" @submit.prevent="onSubmit">
+      <NForm class="grid grid-cols-1 gap-x-4 items-start sm:grid-cols-2" label-placement="top" @submit.prevent="onSubmit">
         <NFormItem
           :label="t('user.username')"
           :validation-status="usernameError ? 'error' : undefined"
@@ -487,6 +553,7 @@ onMounted(() => {
         >
           <NInput
             v-model:value="editorForm.username"
+            clearable
             :disabled="submitting || dialogMode === 'edit'"
             :placeholder="t('user.usernamePlaceholder')"
           />
@@ -494,7 +561,58 @@ onMounted(() => {
         <NFormItem :label="t('user.nickname')">
           <NInput
             v-model:value="editorForm.nickname"
+            clearable
             :placeholder="t('user.nicknamePlaceholder')"
+            :disabled="submitting"
+          />
+        </NFormItem>
+        <NFormItem
+          :label="t('user.phone')"
+          :validation-status="phoneFeedback ? 'error' : undefined"
+          :feedback="phoneFeedback"
+        >
+          <NInput
+            v-model:value="editorForm.phone"
+            clearable
+            :placeholder="t('user.phonePlaceholder')"
+            :disabled="submitting"
+          />
+        </NFormItem>
+        <NFormItem :label="t('user.gender')">
+          <NRadioGroup v-model:value="editorForm.gender" :disabled="submitting">
+            <NRadio v-for="option in genderOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </NRadio>
+          </NRadioGroup>
+        </NFormItem>
+        <NFormItem
+          :label="t('user.email')"
+          :validation-status="emailFeedback ? 'error' : undefined"
+          :feedback="emailFeedback"
+        >
+          <NInput
+            v-model:value="editorForm.email"
+            clearable
+            :placeholder="t('user.emailPlaceholder')"
+            :disabled="submitting"
+          />
+        </NFormItem>
+        <NFormItem :label="t('user.status')">
+          <NRadioGroup v-model:value="editorForm.status" :disabled="submitting || editingUser?.id === 1">
+            <NRadio v-for="option in statusRadioOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </NRadio>
+          </NRadioGroup>
+        </NFormItem>
+        <NFormItem class="col-span-1 sm:col-span-2" :label="t('user.remark')">
+          <NInput
+            v-model:value="editorForm.remark"
+            type="textarea"
+            clearable
+            :autosize="{ minRows: 2, maxRows: 4 }"
+            :maxlength="200"
+            show-count
+            :placeholder="t('user.remarkPlaceholder')"
             :disabled="submitting"
           />
         </NFormItem>
@@ -509,6 +627,7 @@ onMounted(() => {
               v-model:value="editorForm.password"
               type="password"
               show-password-on="click"
+              clearable
               :placeholder="t('user.passwordPlaceholder')"
               :disabled="submitting"
             />
@@ -525,22 +644,10 @@ onMounted(() => {
             v-model:value="editorForm.passwordConfirm"
             type="password"
             show-password-on="click"
+            clearable
             :placeholder="t('user.passwordConfirmPlaceholder')"
             :disabled="submitting"
           />
-        </NFormItem>
-        <NFormItem :label="t('user.status')">
-          <div class="flex items-center gap-3">
-            <NSwitch
-              v-model:value="editorForm.status"
-              :checked-value="1"
-              :unchecked-value="0"
-              :disabled="submitting || editingUser?.id === 1"
-            />
-            <span class="text-sm opacity-60">
-              {{ statusText(editorForm.status) }}
-            </span>
-          </div>
         </NFormItem>
       </NForm>
 
@@ -583,6 +690,7 @@ onMounted(() => {
               v-model:value="resetForm.password"
               type="password"
               show-password-on="click"
+              clearable
               :placeholder="t('user.passwordPlaceholder')"
               :disabled="resetSubmitting"
             />
@@ -598,6 +706,7 @@ onMounted(() => {
             v-model:value="resetForm.confirm"
             type="password"
             show-password-on="click"
+            clearable
             :placeholder="t('user.passwordConfirmPlaceholder')"
             :disabled="resetSubmitting"
           />

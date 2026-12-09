@@ -28,6 +28,21 @@ server:
     # 统一接口前缀，便于前端/网关/Nginx 统一转发
     # 访问示例：http://localhost:8080/api/auth/login（dev 端口为 18081），Swagger：/api/swagger-ui.html
     context-path: /api
+  # 响应压缩（Gzip）：仅压缩文本类响应，默认阈值 2KB
+  compression:
+    enabled: true
+    mime-types:
+      - text/html
+      - text/xml
+      - text/plain
+      - text/css
+      - text/javascript
+      - application/javascript
+      - application/json
+      - application/xml
+      - application/xhtml+xml
+      - image/svg+xml
+    min-response-size: 2KB
   tomcat:
     uri-encoding: UTF-8
     threads:

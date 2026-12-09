@@ -74,11 +74,14 @@ public class AuthController {
     @PostMapping("/info")
     public R<Map<String, Object>> info() {
         StpUtil.checkLogin();
-        Map<String, Object> data = new HashMap<>(8);
+        Map<String, Object> data = new HashMap<>(16);
         SysUser current = userService.getById(StpUtil.getLoginIdAsLong());
         data.put("loginId", StpUtil.getLoginId());
         data.put("username", current == null ? null : current.getUsername());
         data.put("nickname", current == null ? null : current.getNickname());
+        data.put("gender", current == null ? null : current.getGender());
+        data.put("phone", current == null ? null : current.getPhone());
+        data.put("email", current == null ? null : current.getEmail());
         data.put("tokenValue", StpUtil.getTokenValue());
         data.put("roles", StpUtil.getRoleList());
         data.put("permissions", StpUtil.getPermissionList());

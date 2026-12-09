@@ -1,6 +1,8 @@
 import type { MenuProps } from 'naive-ui'
+import { readableContent, withAlpha } from './color.ts'
+import { DEFAULT_ACCENT } from './index.ts'
 
-export type SidebarVariant = 'neutral' | 'light' | 'panel'
+export type SidebarVariant = 'neutral' | 'light' | 'panel' | 'primary'
 
 type MenuThemeOverrides = NonNullable<MenuProps['themeOverrides']>
 
@@ -9,7 +11,7 @@ const TEXT_BASE = '#18181b'
 const TEXT_PANEL = '#ecf9ff'
 
 /** hex 为 daisyUI 主题 oklch 的等值换算（与 theme/naive.ts 口径一致） */
-const VARIANTS: Record<SidebarVariant, MenuThemeOverrides> = {
+const VARIANTS: Record<Exclude<SidebarVariant, 'primary'>, MenuThemeOverrides> = {
   // 亮色主题 + 深色侧边栏（bg-neutral）
   neutral: {
     itemTextColor: 'rgba(228, 228, 231, 0.7)',
@@ -96,6 +98,39 @@ const VARIANTS: Record<SidebarVariant, MenuThemeOverrides> = {
   },
 }
 
-export function sidebarMenuOverrides(variant: SidebarVariant): MenuThemeOverrides {
-  return VARIANTS[variant]
+/** 品牌色侧边栏：底色为主色，文字按主色亮度取白/深色并叠加同色透明度 */
+function primaryVariant(accent: string): MenuThemeOverrides {
+  const content = readableContent(accent)
+  const text = withAlpha(content, 0.7)
+  return {
+    itemTextColor: text,
+    itemTextColorHover: text,
+    itemTextColorActive: content,
+    itemTextColorActiveHover: content,
+    itemTextColorChildActive: content,
+    itemTextColorChildActiveHover: content,
+    itemIconColor: text,
+    itemIconColorHover: text,
+    itemIconColorActive: content,
+    itemIconColorActiveHover: content,
+    itemIconColorChildActive: content,
+    itemIconColorChildActiveHover: content,
+    itemIconColorCollapsed: text,
+    itemColorHover: withAlpha(content, 0.08),
+    itemColorActive: withAlpha(content, 0.16),
+    itemColorActiveHover: withAlpha(content, 0.2),
+    itemColorActiveCollapsed: withAlpha(content, 0.16),
+    arrowColor: text,
+    arrowColorHover: text,
+    arrowColorActive: content,
+    arrowColorActiveHover: content,
+    arrowColorChildActive: content,
+    arrowColorChildActiveHover: content,
+    itemHeight: '34px',
+    borderRadius: '8px',
+  }
+}
+
+export function sidebarMenuOverrides(variant: SidebarVariant, accent: string = DEFAULT_ACCENT): MenuThemeOverrides {
+  return variant === 'primary' ? primaryVariant(accent) : VARIANTS[variant]
 }

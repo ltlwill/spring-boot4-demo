@@ -20,7 +20,7 @@ registerHooks({
   resolve(specifier, context, nextResolve) {
     if (mockModules[specifier]) return { url: `data:text/javascript,${encodeURIComponent(mockModules[specifier])}`, shortCircuit: true }
     if (specifier === 'naive-ui') return { url: new URL('./naive-ui.mock.mjs', import.meta.url).href, shortCircuit: true }
-    if (specifier.startsWith('@/')) return nextResolve(new URL(`./src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
+    if (specifier.startsWith('@/')) return nextResolve(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
     return nextResolve(specifier, context)
   },
   load(url, context, nextLoad) {
@@ -33,9 +33,9 @@ registerHooks({
   },
 })
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
-const { default: RolePermissionsDialog } = await import('./src/views/system/role/RolePermissionsDialog.vue')
-const { default: UserRolesDialog } = await import('./src/views/system/user/UserRolesDialog.vue')
-const { setupDirectives } = await import('./src/directives/permission.ts')
+const { default: RolePermissionsDialog } = await import('../src/views/system/role/RolePermissionsDialog.vue')
+const { default: UserRolesDialog } = await import('../src/views/system/user/UserRolesDialog.vue')
+const { setupDirectives } = await import('../src/directives/permission.ts')
 
 function hostNode(tag, text = '') {
   return {
@@ -76,7 +76,7 @@ async function settle() { await flushPromises(); await nextTick() }
 const preventEvent = () => ({ preventDefault() {} })
 
 // These policies are consumed by the forms, not a test-only model.
-const policy = await import('./src/utils/role-management.ts')
+const policy = await import('../src/utils/role-management.ts')
 const role = { id: 2, roleName: 'Editor', roleCode: 'editor', status: 1, sortOrder: 0, version: 7 }
 const pageGrants = ['role:list', 'role:grant', 'user:list', 'user:assign-role']
 const userInfo = (permissions = pageGrants, roles = ['editor']) => ({ loginId: 5, tokenValue: 'test-only', permissions, roles })

@@ -7,6 +7,10 @@ CREATE TABLE IF NOT EXISTS `sys_user`
     `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键 ID',
     `username`    VARCHAR(64)  NOT NULL COMMENT '用户名',
     `nickname`    VARCHAR(64)           DEFAULT NULL COMMENT '昵称',
+    `phone`       VARCHAR(32)           DEFAULT NULL COMMENT '手机号',
+    `gender`      TINYINT      NOT NULL DEFAULT 0 COMMENT '性别：0-未知，1-男，2-女',
+    `email`       VARCHAR(128)          DEFAULT NULL COMMENT '邮箱',
+    `remark`      VARCHAR(200)          DEFAULT NULL COMMENT '备注',
     `password`    VARCHAR(128)          DEFAULT NULL COMMENT '密码（加密存储）',
     `wecom_user_id` VARCHAR(64)         DEFAULT NULL COMMENT '企业微信成员 UserId（扫码登录绑定）',
     `status`      TINYINT      NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-禁用',
@@ -16,6 +20,7 @@ CREATE TABLE IF NOT EXISTS `sys_user`
     `update_time` DATETIME              DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_username` (`username`),
+    UNIQUE KEY `uk_phone` (`phone`),
     UNIQUE KEY `uk_wecom_user_id` (`wecom_user_id`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='系统用户表';
@@ -204,3 +209,29 @@ FROM `sys_dict_type` t
 WHERE t.`dict_code` = 'common_status' AND t.`deleted` = 0
   AND NOT EXISTS (SELECT 1 FROM `sys_dict_item` i
                   WHERE i.`dict_id` = t.`id` AND i.`item_value` = '0' AND i.`deleted` = 0);
+
+-- 演示字典：用户性别
+INSERT INTO `sys_dict_type` (`dict_code`, `dict_name`, `dict_name_en`, `status`, `sort_order`, `remark`, `create_time`, `update_time`)
+SELECT 'common_gender', '性别', 'Gender', 1, 0, '用户性别', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `sys_dict_type` WHERE `dict_code` = 'common_gender' AND `deleted` = 0);
+
+INSERT INTO `sys_dict_item` (`dict_id`, `item_value`, `item_label`, `item_label_en`, `tag_type`, `status`, `sort_order`, `create_time`, `update_time`)
+SELECT t.`id`, '0', '未知', 'Unknown', 'default', 1, 1, NOW(), NOW()
+FROM `sys_dict_type` t
+WHERE t.`dict_code` = 'common_gender' AND t.`deleted` = 0
+  AND NOT EXISTS (SELECT 1 FROM `sys_dict_item` i
+                  WHERE i.`dict_id` = t.`id` AND i.`item_value` = '0' AND i.`deleted` = 0);
+
+INSERT INTO `sys_dict_item` (`dict_id`, `item_value`, `item_label`, `item_label_en`, `tag_type`, `status`, `sort_order`, `create_time`, `update_time`)
+SELECT t.`id`, '1', '男', 'Male', 'info', 1, 2, NOW(), NOW()
+FROM `sys_dict_type` t
+WHERE t.`dict_code` = 'common_gender' AND t.`deleted` = 0
+  AND NOT EXISTS (SELECT 1 FROM `sys_dict_item` i
+                  WHERE i.`dict_id` = t.`id` AND i.`item_value` = '1' AND i.`deleted` = 0);
+
+INSERT INTO `sys_dict_item` (`dict_id`, `item_value`, `item_label`, `item_label_en`, `tag_type`, `status`, `sort_order`, `create_time`, `update_time`)
+SELECT t.`id`, '2', '女', 'Female', 'error', 1, 3, NOW(), NOW()
+FROM `sys_dict_type` t
+WHERE t.`dict_code` = 'common_gender' AND t.`deleted` = 0
+  AND NOT EXISTS (SELECT 1 FROM `sys_dict_item` i
+                  WHERE i.`dict_id` = t.`id` AND i.`item_value` = '2' AND i.`deleted` = 0);

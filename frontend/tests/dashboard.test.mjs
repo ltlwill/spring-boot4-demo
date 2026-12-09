@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-const { resolveGreetingKey } = await import('./src/views/dashboard/greeting.ts')
+const { resolveGreetingKey } = await import('../src/views/dashboard/greeting.ts')
 
 test('greeting maps morning, afternoon and evening hours', () => {
   for (const hour of [5, 8, 11]) {

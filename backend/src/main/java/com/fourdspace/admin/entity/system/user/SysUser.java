@@ -38,6 +38,18 @@ public class SysUser implements Serializable {
     @Schema(description = "昵称")
     private String nickname;
 
+    @Schema(description = "手机号")
+    private String phone;
+
+    @Schema(description = "性别：0-未知，1-男，2-女")
+    private Integer gender;
+
+    @Schema(description = "邮箱")
+    private String email;
+
+    @Schema(description = "备注")
+    private String remark;
+
     @Schema(description = "密码（加密存储，序列化时忽略，禁止返回给前端）")
     @JsonIgnore
     private String password;

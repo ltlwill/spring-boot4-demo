@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Info } from 'lucide-vue-next'
-import { NDrawer, NDrawerContent, NRadioButton, NRadioGroup, NTooltip } from 'naive-ui'
+import { Info, RotateCcw } from 'lucide-vue-next'
+import { NButton, NColorPicker, NDrawer, NDrawerContent, NRadioButton, NRadioGroup, NTooltip } from 'naive-ui'
+import { toast } from 'vue-sonner'
 import { useAppStore } from '@/stores/app'
-import { i18n, setLocale, t } from '@/i18n'
+import { i18n, resetLocale, setLocale, t } from '@/i18n'
 import type { Locale } from '@/i18n'
 import { preferenceDefinitions } from '@/preferences'
 import type { PreferenceDefinition, PreferenceValues } from '@/preferences'
-import type { SidebarStyle, TabMode, Theme } from '@/theme'
+import type { HeaderStyle, InputBorder, SidebarStyle, TabMode, Theme } from '@/theme'
 
 defineProps<{ show: boolean }>()
 const emit = defineEmits<{ (event: 'update:show', value: boolean): void }>()
@@ -17,14 +18,6 @@ const appStore = useAppStore()
 const context = computed(() => ({ isDark: appStore.isDark }))
 
 const bindings: { [K in keyof PreferenceValues]: { value: () => PreferenceValues[K]; apply: (value: PreferenceValues[K]) => void } } = {
-  sidebarStyle: {
-    value: () => appStore.sidebarStyle,
-    apply: (value: SidebarStyle) => appStore.setSidebarStyle(value),
-  },
-  tabMode: {
-    value: () => appStore.tabMode,
-    apply: (value: TabMode) => appStore.setTabMode(value),
-  },
   locale: {
     value: () => i18n.global.locale.value,
     apply: (value: Locale) => setLocale(value),
@@ -32,6 +25,26 @@ const bindings: { [K in keyof PreferenceValues]: { value: () => PreferenceValues
   theme: {
     value: () => appStore.theme,
     apply: (value: Theme) => appStore.setTheme(value),
+  },
+  accentColor: {
+    value: () => appStore.accentColor,
+    apply: (value: string) => appStore.setAccentColor(value),
+  },
+  headerStyle: {
+    value: () => appStore.headerStyle,
+    apply: (value: HeaderStyle) => appStore.setHeaderStyle(value),
+  },
+  sidebarStyle: {
+    value: () => appStore.sidebarStyle,
+    apply: (value: SidebarStyle) => appStore.setSidebarStyle(value),
+  },
+  inputBorder: {
+    value: () => appStore.inputBorder,
+    apply: (value: InputBorder) => appStore.setInputBorder(value),
+  },
+  tabMode: {
+    value: () => appStore.tabMode,
+    apply: (value: TabMode) => appStore.setTabMode(value),
   },
 }
 
@@ -44,11 +57,21 @@ function isLocked(definition: PreferenceDefinition): boolean {
 }
 
 function apply(definition: PreferenceDefinition, value: string): void {
-  if (isLocked(definition)) {
+  if (!value || isLocked(definition)) {
     return
   }
   const binding = bindings[definition.key] as { apply: (value: string) => void }
   binding.apply(value)
+}
+
+function isActiveSwatch(definition: PreferenceDefinition, swatch: string): boolean {
+  return definition.type === 'color' && currentValue(definition).toLowerCase() === swatch.toLowerCase()
+}
+
+function resetPreferences(): void {
+  resetLocale()
+  appStore.resetPreferences()
+  toast.success(t('settings.resetDone'))
 }
 </script>
 
@@ -56,7 +79,7 @@ function apply(definition: PreferenceDefinition, value: string): void {
   <NDrawer
     :show="show"
     placement="right"
-    :width="360"
+    :width="400"
     @update:show="(value: boolean) => emit('update:show', value)"
   >
     <NDrawerContent :native-scrollbar="false" closable :title="t('settings.title')">
@@ -82,7 +105,30 @@ function apply(definition: PreferenceDefinition, value: string): void {
                 {{ t(definition.hintKey) }}
               </NTooltip>
             </div>
+            <div v-if="definition.type === 'color'" class="flex shrink-0 items-center gap-1.5">
+              <button
+                v-for="swatch in definition.swatches"
+                :key="swatch"
+                type="button"
+                class="size-6 rounded-full border border-base-300 transition-transform hover:scale-110"
+                :class="isActiveSwatch(definition, swatch) ? 'ring-2 ring-offset-2 ring-offset-base-100' : ''"
+                :style="{ backgroundColor: swatch, '--tw-ring-color': swatch }"
+                :aria-label="swatch"
+                :title="swatch"
+                @click="apply(definition, swatch)"
+              />
+              <NColorPicker
+                :value="currentValue(definition)"
+                :modes="['hex']"
+                :show-alpha="false"
+                size="small"
+                class="w-8"
+                :title="t('settings.accentColorCustom')"
+                @update:value="(value: string) => apply(definition, value)"
+              />
+            </div>
             <NRadioGroup
+              v-else
               :value="currentValue(definition)"
               :disabled="isLocked(definition)"
               @update:value="(value: string | number | boolean) => apply(definition, String(value))"
@@ -103,6 +149,14 @@ function apply(definition: PreferenceDefinition, value: string): void {
           >
             {{ t(definition.lockedHintKey) }}
           </p>
+        </section>
+
+        <section class="pt-3">
+          <NButton block size="small" @click="resetPreferences">
+            <template #icon><RotateCcw :size="15" /></template>
+            {{ t('settings.reset') }}
+          </NButton>
+          <p class="mt-2 text-xs leading-5 opacity-60">{{ t('settings.resetHint') }}</p>
         </section>
       </div>
     </NDrawerContent>

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { registerHooks } from 'node:module'
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, ref, shallowRef } from 'vue'
-const access = await import('./src/utils/access.ts')
+const access = await import('../src/utils/access.ts')
 
 // Replace external network/navigation boundaries; keep authorization and lifecycle real.
 registerHooks({
@@ -16,7 +16,7 @@ registerHooks({
       url: `data:text/javascript,${encodeURIComponent('export const getUserInfoApi = () => globalThis.readUserInfo(); export const loginApi = async () => ({}); export const logoutApi = async () => {};')}`,
       shortCircuit: true,
     }
-    if (specifier.startsWith('@/')) return nextResolve(new URL(`./src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
+    if (specifier.startsWith('@/')) return nextResolve(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
     return nextResolve(specifier, context)
   },
 })
@@ -26,14 +26,14 @@ globalThis.localStorage = {
   setItem: (key, value) => storage.set(key, String(value)),
   removeItem: key => storage.delete(key),
 }
-const { useUserStore } = await import('./src/stores/user.ts')
-const { setupDirectives } = await import('./src/directives/permission.ts')
+const { useUserStore } = await import('../src/stores/user.ts')
+const { setupDirectives } = await import('../src/directives/permission.ts')
 function newStore() {
   setActivePinia(createPinia())
   return useUserStore()
 }
 const info = (permissions = [], roles = []) => ({ loginId: 5, tokenValue: 'test-only', permissions, roles })
-const { usePageAccess } = await import('./src/composables/usePageAccess.ts')
+const { usePageAccess } = await import('../src/composables/usePageAccess.ts')
 
 function pageAccess(t) {
   newStore()

@@ -12,6 +12,10 @@
         <id column="id" property="id"/>
         <result column="username" property="username"/>
         <result column="nickname" property="nickname"/>
+        <result column="phone" property="phone"/>
+        <result column="gender" property="gender"/>
+        <result column="email" property="email"/>
+        <result column="remark" property="remark"/>
         <result column="password" property="password"/>
         <result column="status" property="status"/>
         <result column="version" property="version"/>
@@ -22,7 +26,7 @@
 
     <!-- 通用查询字段（不含逻辑删除字段 deleted） -->
     <sql id="Base_Column_List">
-        id, username, nickname, password, status, version, create_time, update_time
+        id, username, nickname, phone, gender, email, remark, password, status, version, create_time, update_time
     </sql>
 
     <!--

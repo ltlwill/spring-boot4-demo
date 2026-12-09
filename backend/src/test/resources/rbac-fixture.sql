@@ -8,7 +8,8 @@ DROP TABLE IF EXISTS sys_user;
 CREATE TABLE sys_user (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(64) NOT NULL UNIQUE,
-    nickname VARCHAR(64), password VARCHAR(128), wecom_user_id VARCHAR(64) UNIQUE,
+    nickname VARCHAR(64), phone VARCHAR(32) UNIQUE, gender TINYINT NOT NULL DEFAULT 0,
+    email VARCHAR(128), remark VARCHAR(200), password VARCHAR(128), wecom_user_id VARCHAR(64) UNIQUE,
     status TINYINT NOT NULL DEFAULT 1, version INT NOT NULL DEFAULT 0,
     deleted TINYINT NOT NULL DEFAULT 0, create_time DATETIME, update_time DATETIME
 );

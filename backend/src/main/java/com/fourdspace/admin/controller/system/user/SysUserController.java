@@ -39,15 +39,16 @@ public class SysUserController {
     private final SysUserService sysUserService;
     private final SysRoleService roleService;
 
-    @Operation(summary = "分页查询用户列表", description = "支持按用户名、昵称模糊搜索，按状态过滤")
+    @Operation(summary = "分页查询用户列表", description = "支持按用户名、昵称、手机号模糊搜索，按状态过滤")
     @SaCheckPermission("user:list")
     @GetMapping("/page")
     public R<IPage<SysUser>> page(@RequestParam(defaultValue = "1") long current,
                                   @RequestParam(defaultValue = "10") long size,
                                   @RequestParam(required = false) String username,
                                   @RequestParam(required = false) String nickname,
+                                  @RequestParam(required = false) String phone,
                                   @RequestParam(required = false) Integer status) {
-        return R.ok(sysUserService.page(current, size, username, nickname, status));
+        return R.ok(sysUserService.page(current, size, username, nickname, phone, status));
     }
 
     @Operation(summary = "根据 ID 查询用户")

@@ -47,13 +47,15 @@ public class SysUserService {
      *
      * @param username 用户名，模糊匹配
      * @param nickname 昵称，模糊匹配
+     * @param phone    手机号，模糊匹配
      * @param status   状态过滤
      * @return 分页结果
      */
-    public IPage<SysUser> page(long current, long size, String username, String nickname, Integer status) {
+    public IPage<SysUser> page(long current, long size, String username, String nickname, String phone, Integer status) {
         return userMapper.selectPage(new Page<>(current, size), Wrappers.<SysUser>lambdaQuery()
                 .like(StrUtil.isNotBlank(username), SysUser::getUsername, StrUtil.trim(username))
                 .like(StrUtil.isNotBlank(nickname), SysUser::getNickname, StrUtil.trim(nickname))
+                .like(StrUtil.isNotBlank(phone), SysUser::getPhone, StrUtil.trim(phone))
                 .eq(status != null, SysUser::getStatus, status)
                 .orderByDesc(SysUser::getId));
     }
@@ -132,16 +134,21 @@ public class SysUserService {
         if (StrUtil.isBlank(request.password())) {
             throw new BusinessException("请设置初始密码");
         }
+        ensurePhoneAvailable(request.phone(), null);
         SysUser user = new SysUser();
         user.setUsername(request.username().trim());
         user.setNickname(StrUtil.trimToEmpty(request.nickname()));
+        user.setPhone(StrUtil.trimToNull(request.phone()));
+        user.setGender(request.gender() == null ? 0 : request.gender());
+        user.setEmail(StrUtil.trimToNull(request.email()));
+        user.setRemark(StrUtil.trimToNull(request.remark()));
         user.setPassword(BCrypt.hashpw(request.password()));
         user.setStatus(request.status());
         user.setVersion(0);
         try {
             return userMapper.insert(user) > 0;
         } catch (DuplicateKeyException e) {
-            throw new BusinessException("用户名已存在");
+            throw new BusinessException(duplicateMessage(e));
         }
     }
 
@@ -162,13 +169,24 @@ public class SysUserService {
         if (request.version() == null || !Objects.equals(existing.getVersion(), request.version())) {
             throw new BusinessException("数据已变更，请刷新后重试");
         }
+        ensurePhoneAvailable(request.phone(), request.id());
         SysUser changed = new SysUser();
         changed.setId(request.id());
-        changed.setNickname(StrUtil.trimToEmpty(request.nickname()));
-        changed.setStatus(request.status());
         changed.setVersion(request.version());
-        if (userMapper.updateById(changed) <= 0) {
-            throw new BusinessException("数据已变更，请刷新后重试");
+        changed.setStatus(request.status());
+        try {
+            // 显式 set 可把手机号/邮箱/备注清空为 null，默认 updateById 会忽略 null 字段
+            if (userMapper.update(changed, Wrappers.<SysUser>lambdaUpdate()
+                    .eq(SysUser::getId, request.id())
+                    .set(SysUser::getNickname, StrUtil.trimToEmpty(request.nickname()))
+                    .set(SysUser::getPhone, StrUtil.trimToNull(request.phone()))
+                    .set(SysUser::getGender, request.gender() == null ? 0 : request.gender())
+                    .set(SysUser::getEmail, StrUtil.trimToNull(request.email()))
+                    .set(SysUser::getRemark, StrUtil.trimToNull(request.remark()))) <= 0) {
+                throw new BusinessException("数据已变更，请刷新后重试");
+            }
+        } catch (DuplicateKeyException e) {
+            throw new BusinessException(duplicateMessage(e));
         }
         return true;
     }
@@ -240,8 +258,28 @@ public class SysUserService {
         return true;
     }
 
-    private boolean verifyPassword(String rawPassword, String stored) {
-        if (StrUtil.isBlank(rawPassword)) {
+    /** 写前查重，给前端稳定的「手机号已存在」提示；并发场景仍由唯一索引兜底 */
+    private void ensurePhoneAvailable(String phone, Long excludeId) {
+        String normalized = StrUtil.trimToNull(phone);
+        if (normalized == null) {
+            return;
+        }
+        boolean exists = userMapper.exists(Wrappers.<SysUser>lambdaQuery()
+                .eq(SysUser::getPhone, normalized)
+                .ne(excludeId != null, SysUser::getId, excludeId));
+        if (exists) {
+            throw new BusinessException("手机号已存在");
+        }
+    }
+
+    /** 唯一键冲突按索引名区分用户名与手机号（MySQL 报 uk_phone，H2 报列名 PHONE） */
+    private String duplicateMessage(DuplicateKeyException e) {
+        String message = e.getMessage();
+        String upper = message == null ? "" : message.toUpperCase();
+        return upper.contains("UK_PHONE") || upper.contains("PHONE") ? "手机号已存在" : "用户名已存在";
+    }
+
+    private boolean verifyPassword(String rawPassword, String stored) {        if (StrUtil.isBlank(rawPassword)) {
             return false;
         }
         if (!isBcryptHash(stored)) {

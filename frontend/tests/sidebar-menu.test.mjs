@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-const { buildSidebarOptions, expandedKeysForPath } = await import('./src/utils/sidebar-menu.ts')
+const { buildSidebarOptions, expandedKeysForPath } = await import('../src/utils/sidebar-menu.ts')
 
 const leaf = (id, path, title = path) => ({ id, path, title })
 const group = (id, title, children) => ({ id, title, children })

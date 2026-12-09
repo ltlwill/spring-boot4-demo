@@ -15,7 +15,7 @@ registerHooks({
     if (specifier === '@/api/dict') {
       return { url: `data:text/javascript,${encodeURIComponent(apiMock)}`, shortCircuit: true }
     }
-    if (specifier.startsWith('@/')) return nextResolve(new URL(`./src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
+    if (specifier.startsWith('@/')) return nextResolve(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
     return nextResolve(specifier, context)
   },
 })
@@ -23,8 +23,8 @@ registerHooks({
 globalThis.dictRequests = []
 globalThis.dictRespond = async () => ({})
 
-const policy = await import('./src/utils/dict.ts')
-const { useDictStore } = await import('./src/stores/dict.ts')
+const policy = await import('../src/utils/dict.ts')
+const { useDictStore } = await import('../src/stores/dict.ts')
 
 const option = { label: '启用', labelEn: 'Enabled', value: '1', tagType: 'success' }
 

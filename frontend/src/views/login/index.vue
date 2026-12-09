@@ -415,6 +415,7 @@ onMounted(async () => {
                 <NFormItem :label="t('user.username')" path="username">
                   <NInput
                     v-model:value="form.username"
+                    clearable
                     :placeholder="t('user.usernamePlaceholder')"
                     autocomplete="username"
                   />
@@ -423,6 +424,7 @@ onMounted(async () => {
                   <NInput
                     v-model:value="form.password"
                     type="password"
+                    clearable
                     show-password-on="click"
                     :placeholder="t('login.passwordPlaceholder')"
                     autocomplete="current-password"

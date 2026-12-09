@@ -109,13 +109,49 @@ const breadcrumbs = computed<Crumb[]>(() => {
 const avatarLabel = computed(() => userStore.displayName || String(userStore.loginId ?? t('layout.notLoggedIn')))
 const avatarText = computed(() => (userStore.displayName || String(userStore.loginId ?? 'U')).charAt(0).toUpperCase())
 
-/** 暗色主题固定面板色；浅色主题下由用户选择深色或浅色侧边栏 */
+/** 暗色主题固定面板色；浅色主题下由用户选择深色、浅色或主色侧边栏 */
 const panelSidebar = computed(() => appStore.isDark || appStore.sidebarStyle === 'light')
 const sidebarIsLight = computed(() => !appStore.isDark && appStore.sidebarStyle === 'light')
+const sidebarIsPrimary = computed(() => !appStore.isDark && appStore.sidebarStyle === 'primary')
 const sidebarLogo = computed(() => logoSrc(!sidebarIsLight.value))
-const sidebarVariant = computed<SidebarVariant>(() =>
-  appStore.isDark ? 'panel' : appStore.sidebarStyle === 'light' ? 'light' : 'neutral',
-)
+const sidebarVariant = computed<SidebarVariant>(() => {
+  if (appStore.isDark) return 'panel'
+  if (appStore.sidebarStyle === 'light') return 'light'
+  if (appStore.sidebarStyle === 'primary') return 'primary'
+  return 'neutral'
+})
+const sidebarClass = computed(() => {
+  if (panelSidebar.value) return 'border-r border-base-300 bg-base-100 text-base-content'
+  if (sidebarIsPrimary.value) return 'bg-primary text-primary-content'
+  return 'bg-neutral text-neutral-content'
+})
+const sidebarDivider = computed(() => {
+  if (panelSidebar.value) return 'border-base-300'
+  if (sidebarIsPrimary.value) return 'border-primary-content/20'
+  return 'border-white/10'
+})
+
+type HeaderTone = 'base' | 'neutral' | 'primary'
+/** 顶栏：跟随主题、固定深色，或与侧边栏保持一致 */
+const headerTone = computed<HeaderTone>(() => {
+  if (appStore.headerStyle === 'dark') return 'neutral'
+  if (appStore.headerStyle !== 'sidebar') return 'base'
+  if (appStore.isDark || appStore.sidebarStyle === 'light') return 'base'
+  return appStore.sidebarStyle === 'primary' ? 'primary' : 'neutral'
+})
+const headerClass = computed(() => ({
+  base: 'border-base-300 bg-base-100 text-base-content',
+  neutral: 'border-white/10 bg-neutral text-neutral-content',
+  primary: 'border-primary-content/20 bg-primary text-primary-content',
+}[headerTone.value]))
+const headerActionClass = computed(() => ({
+  base: '',
+  neutral: 'text-neutral-content hover:bg-white/10',
+  primary: 'text-primary-content hover:bg-white/10',
+}[headerTone.value]))
+const headerAvatarHover = computed(() => (headerTone.value === 'base' ? 'hover:bg-base-200' : 'hover:bg-white/10'))
+const headerAvatarTone = computed(() => (headerTone.value === 'primary' ? 'bg-primary-content text-primary' : 'bg-primary text-primary-content'))
+const languageTone = computed(() => (headerTone.value === 'base' ? 'default' : headerTone.value))
 
 const avatarMenuOptions = computed<DropdownOption[]>(() => [
   { key: 'profile', label: t('profile.title'), icon: () => h(User, { size: 16 }) },
@@ -357,16 +393,13 @@ async function onLogout(): Promise<void> {
       class="app-sidebar flex shrink-0 flex-col overflow-hidden transition-[width] duration-200"
       :class="[
         appStore.sidebarCollapsed ? 'w-16' : 'w-56',
-        panelSidebar
-          ? 'border-r border-base-300 bg-base-100 text-base-content'
-          : 'bg-neutral text-neutral-content',
-        appStore.sidebarStyle === 'light' && !appStore.isDark ? 'app-sidebar-light' : '',
+        sidebarClass,
       ]"
     >
       <div
         class="flex h-14 shrink-0 items-center border-b whitespace-nowrap"
         :class="[
-          panelSidebar ? 'border-base-300' : 'border-white/10',
+          sidebarDivider,
           appStore.sidebarCollapsed ? 'justify-center' : 'gap-2.5 px-4',
         ]"
       >
@@ -384,16 +417,18 @@ async function onLogout(): Promise<void> {
         <SidebarMenu
           :nodes="menus"
           :variant="sidebarVariant"
+          :accent="appStore.accentColor"
           :collapsed="appStore.sidebarCollapsed"
         />
       </div>
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <header class="navbar h-14 min-h-0 shrink-0 border-b border-base-300 bg-base-100 px-4">
+      <header class="navbar h-14 min-h-0 shrink-0 border-b px-4" :class="headerClass">
         <div class="flex min-w-0 flex-1 items-center gap-3">
           <button
             class="btn btn-square btn-ghost btn-sm"
+            :class="headerActionClass"
             :aria-label="appStore.sidebarCollapsed ? t('layout.expandSidebar') : t('layout.collapseSidebar')"
             @click="appStore.toggleSidebar()"
           >
@@ -411,9 +446,10 @@ async function onLogout(): Promise<void> {
         </div>
 
         <div class="flex flex-none items-center gap-2">
-          <LanguageSwitcher />
+          <LanguageSwitcher :tone="languageTone" />
           <button
             class="btn btn-square btn-ghost btn-sm"
+            :class="headerActionClass"
             :aria-label="appStore.isDark ? t('layout.lightMode') : t('layout.darkMode')"
             @click="appStore.toggleTheme()"
           >
@@ -422,6 +458,7 @@ async function onLogout(): Promise<void> {
           </button>
           <button
             class="btn btn-square btn-ghost btn-sm"
+            :class="headerActionClass"
             :aria-label="t('settings.open')"
             @click="settingsVisible = true"
           >
@@ -430,11 +467,12 @@ async function onLogout(): Promise<void> {
           <NDropdown trigger="click" placement="bottom-end" :options="avatarMenuOptions" @select="onAvatarSelect">
             <button
               type="button"
-              class="flex cursor-pointer items-center gap-2 rounded-btn px-2 py-1 hover:bg-base-200"
+              class="flex cursor-pointer items-center gap-2 rounded-btn px-2 py-1"
+              :class="headerAvatarHover"
               :aria-label="avatarLabel"
             >
               <div class="avatar avatar-placeholder">
-                <div class="w-8 rounded-full bg-primary text-primary-content">
+                <div class="w-8 rounded-full" :class="headerAvatarTone">
                   <span class="text-sm">{{ avatarText }}</span>
                 </div>
               </div>

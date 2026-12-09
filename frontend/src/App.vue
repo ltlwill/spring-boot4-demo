@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import { watchEffect } from 'vue'
+import { computed, watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import { NConfigProvider, darkTheme, dateZhCN, zhCN, dateEnUS, enUS } from 'naive-ui'
 import { i18n, pageTitle } from '@/i18n'
 import { Toaster } from 'vue-sonner'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import { naiveDarkThemeOverrides, naiveThemeOverrides } from '@/theme/naive'
+import { buildNaiveThemeOverrides } from '@/theme/naive'
 import { useAppStore } from '@/stores/app'
 
 const appStore = useAppStore()
 const route = useRoute()
 const locale = i18n.global.locale
+
+const themeOverrides = computed(() => buildNaiveThemeOverrides({
+  isDark: appStore.isDark,
+  accent: appStore.accentColor,
+  inputBorder: appStore.inputBorder,
+}))
 
 watchEffect(() => {
   document.documentElement.lang = locale.value
@@ -21,7 +27,7 @@ watchEffect(() => {
 <template>
   <NConfigProvider
     :theme="appStore.isDark ? darkTheme : null"
-    :theme-overrides="appStore.isDark ? naiveDarkThemeOverrides : naiveThemeOverrides"
+    :theme-overrides="themeOverrides"
     :locale="locale === 'en-US' ? enUS : zhCN"
     :date-locale="locale === 'en-US' ? dateEnUS : dateZhCN"
   >

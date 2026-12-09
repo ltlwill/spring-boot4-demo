@@ -15,7 +15,7 @@ registerHooks({
   },
 })
 
-const policy = await import('./src/utils/menu-management.ts')
+const policy = await import('../src/utils/menu-management.ts')
 
 const tree = [{
   id: 2, parentId: 0, menuName: 'System', menuType: 1, i18nKey: 'menu.system', sortOrder: 0, visible: 1, status: 1, builtin: 1,

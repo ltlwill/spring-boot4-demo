@@ -9,19 +9,21 @@ import { buildSidebarOptions, expandedKeysForPath } from '@/utils/sidebar-menu'
 import type { SidebarNode, SidebarOption } from '@/utils/sidebar-menu'
 import { sidebarMenuOverrides } from '@/theme/sidebar'
 import type { SidebarVariant } from '@/theme/sidebar'
+import { DEFAULT_ACCENT } from '@/theme'
 
 const props = withDefaults(defineProps<{
   nodes: SidebarNode[]
   collapsed?: boolean
   variant?: SidebarVariant
-}>(), { collapsed: false, variant: 'light' })
+  accent?: string
+}>(), { collapsed: false, variant: 'light', accent: DEFAULT_ACCENT })
 
 const route = useRoute()
 const router = useRouter()
 
 const options = computed(() => buildSidebarOptions(props.nodes) as unknown as MenuOption[])
 const selectedKey = computed(() => route.path)
-const overrides = computed(() => sidebarMenuOverrides(props.variant))
+const overrides = computed(() => sidebarMenuOverrides(props.variant, props.accent))
 
 const expandedKeys = ref<string[]>(expandedKeysForPath(props.nodes, route.path))
 

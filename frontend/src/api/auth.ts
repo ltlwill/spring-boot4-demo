@@ -16,6 +16,9 @@ export interface UserInfo {
   loginId: string | number
   username?: string | null
   nickname?: string | null
+  gender?: number | null
+  phone?: string | null
+  email?: string | null
   tokenValue: string
   roles: string[]
   permissions: string[]

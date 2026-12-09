@@ -78,7 +78,8 @@ const columns = computed<DataTableColumns<SysMenu>>(() => {
     {
       title: t('menuPage.name'),
       key: 'menuName',
-      minWidth: 110,
+      width: 220,
+      fixed: 'left',
       render: (row) => {
         const icon = row.icon ? menuIconMap[row.icon] : undefined
         return h('div', { class: 'inline-flex max-w-full items-center gap-1.5 align-middle' }, [
@@ -132,7 +133,8 @@ const columns = computed<DataTableColumns<SysMenu>>(() => {
     {
       title: t('user.actions'),
       key: 'actions',
-      minWidth: 96,
+      width: 96,
+      fixed: 'right',
       render: (row) => {
         const buttons = []
         if (store.hasPermission('menu:add') && (row.menuType === 1 || row.menuType === 2)) {
@@ -318,6 +320,7 @@ onMounted(() => {
         :data="data"
         :columns="columns"
         :loading="loading"
+        :scroll-x="900"
         :row-key="(row: SysMenu) => row.id"
         default-expand-all
       >

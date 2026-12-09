@@ -42,10 +42,20 @@ export function setLocale(locale: Locale): void {
   }
 }
 
+/** 恢复语言为系统默认（按浏览器语言重新解析） */
+export function resetLocale(): void {
+  setLocale(resolveLocale(null, navigator.language))
+}
+
+/** 运行期应用名统一取 VITE_APP_TITLE；未配置时回退到当前语言的应用名 */
+function appTitle(): string {
+  return import.meta.env?.VITE_APP_TITLE || t('common.appTitle')
+}
+
 export function pageTitle(titleKey?: MessageKey, title?: string, titleEn?: string): string {
-  const appTitle = t('common.appTitle')
+  const base = appTitle()
   const page = resolveTitle(titleKey, title, titleEn)
-  return page ? `${page} - ${appTitle}` : appTitle
+  return page ? `${page} - ${base}` : base
 }
 
 /** 英文界面优先使用英文标题；无英文标题时走国际化键或标题原文 */

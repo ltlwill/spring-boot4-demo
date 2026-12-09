@@ -1,33 +1,55 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import {
+  applyAccent,
   applyTheme,
+  clearThemePreferences,
+  persistAccentColor,
+  persistHeaderStyle,
+  persistInputBorder,
   persistSidebarStyle,
   persistTabMode,
   persistTheme,
+  resolveInitialAccentColor,
+  resolveInitialHeaderStyle,
+  resolveInitialInputBorder,
   resolveInitialSidebarStyle,
   resolveInitialTabMode,
   resolveInitialTheme,
 } from '@/theme'
-import type { SidebarStyle, TabMode, Theme } from '@/theme'
+import type { HeaderStyle, InputBorder, SidebarStyle, TabMode, Theme } from '@/theme'
 
 export const useAppStore = defineStore('app', () => {
   const sidebarCollapsed = ref(false)
   const theme = ref<Theme>(resolveInitialTheme())
   const sidebarStyle = ref<SidebarStyle>(resolveInitialSidebarStyle())
   const tabMode = ref<TabMode>(resolveInitialTabMode())
+  const accentColor = ref<string>(resolveInitialAccentColor())
+  const headerStyle = ref<HeaderStyle>(resolveInitialHeaderStyle())
+  const inputBorder = ref<InputBorder>(resolveInitialInputBorder())
   const isDark = computed(() => theme.value === 'dark')
 
   applyTheme(theme.value)
+  applyAccent(accentColor.value)
   watch(theme, (value) => {
     applyTheme(value)
     persistTheme(value)
+  })
+  watch(accentColor, (value) => {
+    applyAccent(value)
+    persistAccentColor(value)
   })
   watch(sidebarStyle, (value) => {
     persistSidebarStyle(value)
   })
   watch(tabMode, (value) => {
     persistTabMode(value)
+  })
+  watch(headerStyle, (value) => {
+    persistHeaderStyle(value)
+  })
+  watch(inputBorder, (value) => {
+    persistInputBorder(value)
   })
 
   function toggleSidebar(): void {
@@ -50,6 +72,29 @@ export const useAppStore = defineStore('app', () => {
     tabMode.value = mode
   }
 
+  function setAccentColor(color: string): void {
+    accentColor.value = color
+  }
+
+  function setHeaderStyle(style: HeaderStyle): void {
+    headerStyle.value = style
+  }
+
+  function setInputBorder(border: InputBorder): void {
+    inputBorder.value = border
+  }
+
+  /** 恢复外观偏好到系统默认（主题跟随系统、主色回品牌色、其余回初始外观） */
+  function resetPreferences(): void {
+    clearThemePreferences()
+    theme.value = resolveInitialTheme()
+    accentColor.value = resolveInitialAccentColor()
+    headerStyle.value = resolveInitialHeaderStyle()
+    sidebarStyle.value = resolveInitialSidebarStyle()
+    inputBorder.value = resolveInitialInputBorder()
+    tabMode.value = resolveInitialTabMode()
+  }
+
   return {
     sidebarCollapsed,
     toggleSidebar,
@@ -61,5 +106,12 @@ export const useAppStore = defineStore('app', () => {
     setSidebarStyle,
     tabMode,
     setTabMode,
+    accentColor,
+    setAccentColor,
+    headerStyle,
+    setHeaderStyle,
+    inputBorder,
+    setInputBorder,
+    resetPreferences,
   }
 })

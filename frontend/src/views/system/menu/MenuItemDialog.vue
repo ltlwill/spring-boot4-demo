@@ -10,6 +10,8 @@ import {
   NInput,
   NInputNumber,
   NModal,
+  NRadio,
+  NRadioGroup,
   NSelect,
   NTreeSelect,
 } from 'naive-ui'
@@ -219,6 +221,7 @@ function changeType(type: MenuType): void {
           <NInput
             v-model:value="draft.menuName"
             maxlength="64"
+            clearable
             :disabled="submitting"
             :placeholder="t('menuPage.namePlaceholder')"
           />
@@ -233,6 +236,7 @@ function changeType(type: MenuType): void {
         <NInput
           v-model:value="draft.menuNameEn"
           maxlength="64"
+          clearable
           :disabled="submitting"
           :placeholder="t('menuPage.nameEnPlaceholder')"
         />
@@ -246,6 +250,7 @@ function changeType(type: MenuType): void {
         <NInput
           v-model:value="draft.i18nKey"
           maxlength="64"
+          clearable
           :disabled="submitting"
           :placeholder="t('menuPage.i18nPlaceholder')"
         />
@@ -259,6 +264,7 @@ function changeType(type: MenuType): void {
         >
           <NAutoComplete
             v-model:value="draft.routePath"
+            clearable
             :options="routeOptions"
             :disabled="submitting || locked('routePath')"
             :placeholder="t('menuPage.routePlaceholder')"
@@ -272,6 +278,7 @@ function changeType(type: MenuType): void {
           <NInput
             v-model:value="draft.permission"
             maxlength="64"
+            clearable
             :disabled="submitting || locked('permission')"
             :placeholder="t('menuPage.permissionPlaceholder')"
           />
@@ -287,6 +294,7 @@ function changeType(type: MenuType): void {
           <NInput
             v-model:value="draft.permission"
             maxlength="64"
+            clearable
             :disabled="submitting || locked('permission')"
             :placeholder="t('menuPage.permissionPlaceholder')"
           />
@@ -302,6 +310,7 @@ function changeType(type: MenuType): void {
           <NInput
             v-model:value="draft.routePath"
             maxlength="255"
+            clearable
             :disabled="submitting || locked('routePath')"
             :placeholder="t('menuPage.externalPlaceholder')"
           />
@@ -314,6 +323,7 @@ function changeType(type: MenuType): void {
           <NInput
             v-model:value="draft.permission"
             maxlength="64"
+            clearable
             :disabled="submitting || locked('permission')"
             :placeholder="t('menuPage.permissionPlaceholder')"
           />
@@ -351,13 +361,21 @@ function changeType(type: MenuType): void {
           :label="t('menuPage.visible')"
           :feedback="t('menuPage.visibleHint')"
         >
-          <NSelect v-model:value="draft.visible" :options="visibleOptions" :disabled="submitting" />
+          <NRadioGroup v-model:value="draft.visible" :disabled="submitting">
+            <NRadio v-for="option in visibleOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </NRadio>
+          </NRadioGroup>
         </NFormItem>
         <NFormItem
           :label="t('menuPage.status')"
           :feedback="t('menuPage.statusHint')"
         >
-          <NSelect v-model:value="draft.status" :options="statusOptions" :disabled="submitting" />
+          <NRadioGroup v-model:value="draft.status" :disabled="submitting">
+            <NRadio v-for="option in statusOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </NRadio>
+          </NRadioGroup>
         </NFormItem>
       </div>
     </NForm>

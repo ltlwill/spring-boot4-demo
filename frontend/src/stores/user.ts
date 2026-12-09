@@ -11,6 +11,9 @@ export const useUserStore = defineStore('user', () => {
   const loginId = ref<string | number | null>(null)
   const username = ref('')
   const nickname = ref('')
+  const gender = ref<number | null>(null)
+  const phone = ref('')
+  const email = ref('')
   const displayName = computed(() => nickname.value.trim() || username.value.trim())
   const roles = ref<string[]>([])
   const permissions = ref<string[]>([])
@@ -25,6 +28,9 @@ export const useUserStore = defineStore('user', () => {
     infoLoaded.value = false
     username.value = ''
     nickname.value = ''
+    gender.value = null
+    phone.value = ''
+    email.value = ''
     roles.value = []
     permissions.value = []
     menus.value = []
@@ -53,6 +59,9 @@ export const useUserStore = defineStore('user', () => {
         loginId.value = res.loginId
         username.value = res.username ?? ''
         nickname.value = res.nickname ?? ''
+        gender.value = res.gender ?? null
+        phone.value = res.phone ?? ''
+        email.value = res.email ?? ''
         roles.value = res.roles ?? []
         permissions.value = res.permissions ?? []
         // 菜单树每次导航都会被 auth/info 重新拉取；内容未变时保留原引用，避免侧边栏整树重建重放入场动画
@@ -98,6 +107,9 @@ export const useUserStore = defineStore('user', () => {
     loginId,
     username,
     nickname,
+    gender,
+    phone,
+    email,
     displayName,
     roles,
     permissions,

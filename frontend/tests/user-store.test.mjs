@@ -28,14 +28,14 @@ registerHooks({
     if (specifier === '@/api/dict') {
       return { url: `data:text/javascript,${encodeURIComponent(dictApiMock)}`, shortCircuit: true }
     }
-    if (specifier.startsWith('@/')) return nextResolve(new URL(`./src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
+    if (specifier.startsWith('@/')) return nextResolve(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
     return nextResolve(specifier, context)
   },
 })
 
 globalThis.authPayload = {}
 
-const { useUserStore } = await import('./src/stores/user.ts')
+const { useUserStore } = await import('../src/stores/user.ts')
 
 function payload(menuName = '系统管理') {
   return {
