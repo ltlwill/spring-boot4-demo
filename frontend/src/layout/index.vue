@@ -35,7 +35,8 @@ import { confirm } from '@/composables/confirm'
 import { resolveTitle, t } from '@/i18n'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import SidebarMenu from '@/components/SidebarMenu.vue'
-import type { SidebarNode } from '@/components/SidebarMenu.vue'
+import type { SidebarNode } from '@/utils/sidebar-menu'
+import type { SidebarVariant } from '@/theme/sidebar'
 
 const route = useRoute()
 const router = useRouter()
@@ -109,6 +110,9 @@ const avatarText = computed(() => (userStore.displayName || String(userStore.log
 const panelSidebar = computed(() => appStore.isDark || appStore.sidebarStyle === 'light')
 const sidebarIsLight = computed(() => !appStore.isDark && appStore.sidebarStyle === 'light')
 const sidebarLogo = computed(() => logoSrc(!sidebarIsLight.value))
+const sidebarVariant = computed<SidebarVariant>(() =>
+  appStore.isDark ? 'panel' : appStore.sidebarStyle === 'light' ? 'light' : 'neutral',
+)
 
 function checkIcon(active: boolean): (() => ReturnType<typeof h>) | undefined {
   return active ? () => h(Check, { size: 16 }) : undefined
@@ -427,8 +431,8 @@ async function onLogout(): Promise<void> {
       <div class="app-sidebar-scroll min-h-0 flex-1 overflow-y-auto">
         <SidebarMenu
           :nodes="menus"
+          :variant="sidebarVariant"
           :collapsed="appStore.sidebarCollapsed"
-          :panel-sidebar="panelSidebar"
         />
       </div>
     </aside>

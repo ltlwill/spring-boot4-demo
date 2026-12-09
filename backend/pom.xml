@@ -12,10 +12,10 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.example</groupId>
-    <artifactId>springboot4-demo</artifactId>
+    <groupId>com.fourdspace</groupId>
+    <artifactId>adm-server</artifactId>
     <version>1.0.0</version>
-    <name>springboot4-demo</name>
+    <name>4dspace-admin</name>
     <description>Spring Boot 4.1.1 后端服务脚手架：多数据源 MyBatis-Plus + Redis + Swagger + Sa-Token</description>
 
     <properties>

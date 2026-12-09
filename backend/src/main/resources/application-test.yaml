@@ -45,7 +45,7 @@ spring:
 logging:
   level:
     root: info
-    com.example.demo: debug
+    com.fourdspace.admin: debug
 
 mybatis-plus:
   configuration:

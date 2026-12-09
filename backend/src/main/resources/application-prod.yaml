@@ -50,10 +50,10 @@ spring:
 logging:
   level:
     root: warn
-    com.example.demo: warn
+    com.fourdspace.admin: warn
   file:
     # 生产环境输出日志文件
-    name: ${LOG_PATH:/var/log/springboot4-demo}/application.log
+    name: ${LOG_PATH:/var/log/adm-server}/application.log
   logback:
     rollingpolicy:
       max-file-size: 100MB

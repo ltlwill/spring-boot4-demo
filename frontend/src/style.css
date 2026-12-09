@@ -6,17 +6,17 @@
 /* 让 dark: 变体跟随 daisyUI 的 data-theme 而不是系统偏好 */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
-/* 面板色侧边栏的选中项使用 base-300，避免回落到近黑的 neutral */
-[data-theme="dark"] .app-sidebar .menu,
-[data-theme="light"] .app-sidebar-light .menu {
-  --menu-active-bg: var(--color-base-300);
-  --menu-active-fg: var(--color-base-content);
+/* NMenu 侧边栏：保持原菜单项间距，当前分支目录与选中叶子同样高亮 */
+.app-sidebar .n-menu-item {
+  margin-bottom: 4px;
 }
 
-/* 展开箭头只看自己的 details：group-open 会匹配任意已展开的祖先 group，
-   嵌套目录时内层箭头会被外层展开状态锁死，故用所在 summary 的直系 details 判断 */
-.app-sidebar details[open] > summary .chevron-toggle {
-  rotate: 180deg;
+.app-sidebar .n-menu-item:last-child {
+  margin-bottom: 0;
+}
+
+.app-sidebar .n-menu .n-menu-item-content--child-active {
+  background-color: var(--sidebar-active-bg);
 }
 
 html,

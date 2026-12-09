@@ -72,9 +72,9 @@ spring:
 logging:
   level:
     root: info
-    com.example.demo: debug
+    com.fourdspace.admin: debug
     # 打印 MyBatis-Plus 执行的 SQL
-    com.example.demo.mapper: debug
+    com.fourdspace.admin.mapper: debug
 
 mybatis-plus:
   configuration:

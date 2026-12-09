@@ -55,7 +55,9 @@ export const useUserStore = defineStore('user', () => {
         nickname.value = res.nickname ?? ''
         roles.value = res.roles ?? []
         permissions.value = res.permissions ?? []
-        menus.value = res.menus ?? []
+        // 菜单树每次导航都会被 auth/info 重新拉取；内容未变时保留原引用，避免侧边栏整树重建重放入场动画
+        const nextMenus = res.menus ?? []
+        if (JSON.stringify(nextMenus) !== JSON.stringify(menus.value)) menus.value = nextMenus
         infoLoaded.value = true
       } catch (error) {
         if (version === sessionVersion) {

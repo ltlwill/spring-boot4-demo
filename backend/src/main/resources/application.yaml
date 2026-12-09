@@ -5,7 +5,7 @@
 # ===================================================================
 spring:
   application:
-    name: springboot4-demo
+    name: adm-server
   profiles:
     # 默认激活开发环境，可在启动时通过 --spring.profiles.active=prod 覆盖
     active: dev
@@ -43,7 +43,7 @@ mybatis-plus:
   # Mapper XML 文件位置
   mapper-locations: classpath*:/mapper/**/*.xml
   # 实体类别名扫描包
-  type-aliases-package: com.example.demo.entity
+  type-aliases-package: com.fourdspace.admin.entity
   configuration:
     # 开启下划线转驼峰
     map-underscore-to-camel-case: true
@@ -96,7 +96,7 @@ springdoc:
     tags-sorter: alpha
     operations-sorter: alpha
   # 扫描的包路径（不配置则扫描全部）
-  packages-to-scan: com.example.demo.controller
+  packages-to-scan: com.fourdspace.admin.controller
 
 # -------------------------------------------------------------------
 # 动态多数据源公共配置

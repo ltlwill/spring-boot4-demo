@@ -44,7 +44,7 @@ spring:
 logging:
   level:
     root: warn
-    com.example.demo: info
+    com.fourdspace.admin: info
 
 # 预发布环境关闭 Swagger，避免接口暴露
 springdoc:

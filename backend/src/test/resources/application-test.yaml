@@ -24,4 +24,4 @@ mybatis-plus:
 logging:
   level:
     root: WARN
-    com.example.demo: OFF
+    com.fourdspace.admin: OFF
