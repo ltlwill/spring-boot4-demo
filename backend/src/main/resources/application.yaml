@@ -142,3 +142,16 @@ wecom:
   frontend-login-url: ${WECOM_FRONTEND_LOGIN_URL:}
   # redirect-uri: ${WECOM_REDIRECT_URI:http://127.0.0.1:18081/api/auth/wecom/callback}
   # frontend-login-url: ${WECOM_FRONTEND_LOGIN_URL:http://localhost:5174/login}
+
+# -------------------------------------------------------------------
+# AI 助手
+# secret-key：API Key 加密密钥，Base64 编码的 16/24/32 字节；
+#             未配置时禁止在「模型配置」中保存 API Key。
+# -------------------------------------------------------------------
+ai:
+  secret-key: ${AI_SECRET_KEY:DWQGur5yvcAVgAywaouumrgU6Tui4mxEhPwNwwGt+MM=}
+  connect-timeout-seconds: 10
+  request-timeout-seconds: 300
+  # 组装上下文时携带的历史消息条数（不含系统提示词）
+  context-messages: 20
+  system-prompt: ${AI_SYSTEM_PROMPT:你是一个专业、严谨的企业智能助手，请使用简体中文回答。}
