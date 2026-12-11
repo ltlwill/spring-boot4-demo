@@ -3,6 +3,9 @@ server:
 spring:
   autoconfigure:
     exclude: cn.dev33.satoken.dao.SaTokenDaoForRedisTemplate
+  # 测试使用 H2 + @Sql 脚本建表，关闭 Flyway 以免执行 MySQL 方言脚本
+  flyway:
+    enabled: false
   datasource:
     dynamic:
       primary: master
