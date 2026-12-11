@@ -33,11 +33,13 @@ import { createRoleApi, deleteRoleApi, pageRolesApi, updateRoleApi } from '@/api
 import type { SysRole } from '@/api/role'
 import { confirm } from '@/composables/confirm'
 import { usePageAccess } from '@/composables/usePageAccess'
+import { useMenuIcon } from '@/composables/useMenuIcon'
 import { canManageRole, newRoleDraft, rolePayload, validateRoleDraft } from '@/utils/role-management'
 import { t } from '@/i18n'
 import RolePermissionsDialog from './RolePermissionsDialog.vue'
 
 const { store, ensureAccess } = usePageAccess('role:list')
+const pageIcon = useMenuIcon()
 const loading = ref(false)
 const deletingId = ref<number | null>(null)
 const tableData = ref<SysRole[]>([])
@@ -313,7 +315,7 @@ onMounted(() => {
     <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="flex items-center gap-2 text-base font-semibold">
-          <ShieldCheck :size="18" />
+          <component :is="pageIcon" v-if="pageIcon" :size="18" />
           {{ t('role.list') }}
         </h2>
         <div class="flex flex-wrap items-center gap-2">

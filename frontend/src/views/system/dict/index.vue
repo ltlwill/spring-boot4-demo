@@ -3,7 +3,6 @@ import { computed, h, onMounted, reactive, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import dayjs from 'dayjs'
 import {
-  BookOpen,
   ListTree,
   Pencil,
   Plus,
@@ -44,6 +43,7 @@ import {
 } from '@/api/dict'
 import type { SysDictItem, SysDictType } from '@/api/dict'
 import { usePageAccess } from '@/composables/usePageAccess'
+import { useMenuIcon } from '@/composables/useMenuIcon'
 import { useDictStore } from '@/stores/dict'
 import DictSelect from '@/components/DictSelect.vue'
 import DictTag from '@/components/DictTag.vue'
@@ -62,6 +62,7 @@ import {
 import type { DictItemForm, DictTypeForm } from '@/utils/dict'
 
 const { store, ensureAccess } = usePageAccess('dict:list')
+const pageIcon = useMenuIcon()
 const dictStore = useDictStore()
 const loading = ref(false)
 const deletingId = ref<number | null>(null)
@@ -536,7 +537,7 @@ onMounted(() => {
     <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="flex items-center gap-2 text-base font-semibold">
-          <BookOpen :size="18" />
+          <component :is="pageIcon" v-if="pageIcon" :size="18" />
           {{ t('dict.list') }}
         </h2>
         <div class="flex flex-wrap items-center gap-2">

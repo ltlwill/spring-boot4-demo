@@ -7,6 +7,7 @@ CREATE TABLE ai_provider (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     provider_code VARCHAR(64) NOT NULL,
     provider_name VARCHAR(64) NOT NULL,
+    logo_url VARCHAR(255),
     base_url VARCHAR(255) NOT NULL,
     api_key_cipher VARCHAR(1024),
     enabled TINYINT NOT NULL DEFAULT 1,

@@ -9,6 +9,7 @@ public record ProviderVO(
         Long id,
         String providerCode,
         String providerName,
+        String logoUrl,
         String baseUrl,
         String apiKeyMasked,
         boolean hasApiKey,

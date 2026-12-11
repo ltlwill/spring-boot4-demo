@@ -12,7 +12,6 @@ import {
   Search,
   ShieldCheck,
   Trash2,
-  Users,
   X,
 } from 'lucide-vue-next'
 import {
@@ -33,6 +32,7 @@ import type { SysUser } from '@/api/user'
 import { confirm } from '@/composables/confirm'
 import { t } from '@/i18n'
 import { usePageAccess } from '@/composables/usePageAccess'
+import { useMenuIcon } from '@/composables/useMenuIcon'
 import { useDict } from '@/composables/useDict'
 import { canDeleteUser, passwordError, passwordStrengthError, userStatusPayload } from '@/utils/role-management'
 import DictTag from '@/components/DictTag.vue'
@@ -40,6 +40,7 @@ import UserRolesDialog from './UserRolesDialog.vue'
 import PasswordStrengthMeter from './PasswordStrengthMeter.vue'
 
 const { store, ensureAccess } = usePageAccess('user:list')
+const pageIcon = useMenuIcon()
 const { options: statusDictOptions } = useDict('common_status')
 const { options: genderDictOptions } = useDict('common_gender')
 const assignmentUser = ref<SysUser | null>(null)
@@ -446,7 +447,7 @@ onMounted(() => {
     <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="flex items-center gap-2 text-base font-semibold">
-          <Users :size="18" />
+          <component :is="pageIcon" v-if="pageIcon" :size="18" />
           {{ t('user.list') }}
         </h2>
         <div class="flex flex-wrap items-center gap-2">

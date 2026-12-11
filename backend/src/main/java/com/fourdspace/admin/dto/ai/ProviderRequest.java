@@ -20,5 +20,6 @@ public record ProviderRequest(
         Boolean clearApiKey,
         @NotNull(message = "请选择供应商状态") @Min(0) @Max(1) Integer enabled,
         @NotNull(message = "排序不能为空") @Min(0) @Max(9999) Integer sortOrder,
-        @Size(max = 200, message = "备注不能超过200个字符") String remark
+        @Size(max = 200, message = "备注不能超过200个字符") String remark,
+        @Size(max = 255, message = "Logo 地址不能超过255个字符") String logoUrl
 ) {}

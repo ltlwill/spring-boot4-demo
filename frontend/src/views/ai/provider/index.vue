@@ -3,7 +3,6 @@ import { computed, h, onMounted, reactive, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import dayjs from 'dayjs'
 import {
-  Cpu,
   ListTree,
   Pencil,
   Plus,
@@ -46,7 +45,10 @@ import {
 } from '@/api/ai'
 import type { AiEnabled, AiModel, AiProvider } from '@/api/ai'
 import { usePageAccess } from '@/composables/usePageAccess'
+import { useMenuIcon } from '@/composables/useMenuIcon'
 import DictTag from '@/components/DictTag.vue'
+import ProviderLogo from '@/components/ProviderLogo.vue'
+import { isValidLogoUrl } from '@/utils/provider-logo'
 import { t } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 
@@ -55,6 +57,7 @@ type StatusFilter = '' | '0' | '1'
 interface ProviderForm {
   providerCode: string
   providerName: string
+  logoUrl: string
   baseUrl: string
   apiKey: string
   clearApiKey: boolean
@@ -78,6 +81,7 @@ const URL_PATTERN = /^https?:\/\/\S+$/
 const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/
 
 const { store, ensureAccess } = usePageAccess('ai:provider:list')
+const pageIcon = useMenuIcon()
 
 const loading = ref(false)
 const tableData = ref<AiProvider[]>([])
@@ -133,6 +137,7 @@ function emptyProviderForm(): ProviderForm {
   return {
     providerCode: '',
     providerName: '',
+    logoUrl: '',
     baseUrl: '',
     apiKey: '',
     clearApiKey: false,
@@ -152,6 +157,10 @@ function validateProvider(form: ProviderForm): Partial<Record<ProviderField, Mes
   if (!name || name.length > 64) result.providerName = 'aiProvider.nameInvalid'
   if (!CODE_PATTERN.test(form.providerCode.trim())) result.providerCode = 'aiProvider.codeInvalid'
   if (!URL_PATTERN.test(form.baseUrl.trim())) result.baseUrl = 'aiProvider.baseUrlInvalid'
+  const logoUrl = form.logoUrl.trim()
+  if (logoUrl && (logoUrl.length > 255 || !isValidLogoUrl(logoUrl))) {
+    result.logoUrl = 'aiProvider.logoUrlInvalid'
+  }
   if (!Number.isInteger(form.sortOrder) || form.sortOrder < 0 || form.sortOrder > 9999) {
     result.sortOrder = 'aiProvider.sortInvalid'
   }
@@ -281,11 +290,14 @@ const columns = computed<DataTableColumns<AiProvider>>(() => {
     {
       title: t('aiProvider.providerName'),
       key: 'providerName',
-      width: 180,
+      width: 200,
       fixed: 'left',
-      render: (row) => h('div', { class: 'flex min-w-0 flex-col gap-0.5' }, [
-        h('span', { class: 'break-words font-medium' }, row.providerName),
-        h('code', { class: 'break-all text-xs opacity-50' }, row.providerCode),
+      render: (row) => h('div', { class: 'flex min-w-0 items-start gap-2' }, [
+        h(ProviderLogo, { name: row.providerName, logoUrl: row.logoUrl, size: 24 }),
+        h('div', { class: 'flex min-w-0 flex-col gap-0.5' }, [
+          h('span', { class: 'break-words font-medium' }, row.providerName),
+          h('code', { class: 'break-all text-xs opacity-50' }, row.providerCode),
+        ]),
       ]),
     },
     {
@@ -442,6 +454,7 @@ function openEditor(row?: AiProvider): void {
     ? {
         providerCode: row.providerCode,
         providerName: row.providerName,
+        logoUrl: row.logoUrl ?? '',
         baseUrl: row.baseUrl,
         enabled: row.enabled,
         sortOrder: row.sortOrder,
@@ -470,6 +483,7 @@ async function saveProvider(): Promise<void> {
     const payload = {
       providerCode: draft.providerCode.trim(),
       providerName: draft.providerName.trim(),
+      logoUrl: draft.logoUrl.trim(),
       baseUrl: draft.baseUrl.trim(),
       enabled: draft.enabled,
       sortOrder: draft.sortOrder,
@@ -630,7 +644,7 @@ onMounted(() => {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0">
           <h2 class="flex items-center gap-2 text-base font-semibold">
-            <Cpu :size="18" />
+            <component :is="pageIcon" v-if="pageIcon" :size="18" />
             {{ t('aiProvider.title') }}
           </h2>
           <p class="mt-1 text-xs text-base-content/50">{{ t('aiProvider.subtitle') }}</p>
@@ -768,6 +782,23 @@ onMounted(() => {
         </NFormItem>
 
         <NFormItem
+          :label="t('aiProvider.logoUrl')"
+          :validation-status="errors.logoUrl ? 'error' : undefined"
+          :feedback="providerFeedback('logoUrl') || t('aiProvider.logoUrlHint')"
+        >
+          <div class="flex w-full items-center gap-2">
+            <ProviderLogo :name="draft.providerName" :logo-url="draft.logoUrl" :size="32" />
+            <NInput
+              v-model:value="draft.logoUrl"
+              maxlength="255"
+              clearable
+              :disabled="submitting"
+              :placeholder="t('aiProvider.logoUrlPlaceholder')"
+            />
+          </div>
+        </NFormItem>
+
+        <NFormItem
           :label="t('aiProvider.apiKey')"
           :validation-status="errors.apiKey ? 'error' : undefined"
           :feedback="providerFeedback('apiKey') || t('aiProvider.apiKeyHint')"
@@ -863,9 +894,16 @@ onMounted(() => {
     >
       <NDrawerContent :native-scrollbar="false" closable>
         <template #header>
-          <div class="flex min-w-0 flex-col gap-0.5">
-            <span class="truncate text-base font-semibold">{{ drawerProvider?.providerName }}</span>
-            <code class="truncate text-xs opacity-60">{{ drawerProvider?.providerCode }} · {{ drawerProvider?.baseUrl }}</code>
+          <div class="flex min-w-0 items-center gap-2">
+            <ProviderLogo
+              :name="drawerProvider?.providerName"
+              :logo-url="drawerProvider?.logoUrl"
+              :size="28"
+            />
+            <div class="flex min-w-0 flex-col gap-0.5">
+              <span class="truncate text-base font-semibold">{{ drawerProvider?.providerName }}</span>
+              <code class="truncate text-xs opacity-60">{{ drawerProvider?.providerCode }} · {{ drawerProvider?.baseUrl }}</code>
+            </div>
           </div>
         </template>
 

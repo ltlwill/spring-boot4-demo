@@ -5,6 +5,7 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.fourdspace.admin.common.api.R;
 import com.fourdspace.admin.dto.ai.ChatRequest;
 import com.fourdspace.admin.dto.ai.ConversationVO;
+import com.fourdspace.admin.dto.ai.RenameConversationRequest;
 import com.fourdspace.admin.entity.ai.AiMessage;
 import com.fourdspace.admin.service.ai.AiChatService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -53,10 +55,24 @@ public class AiChatController {
         return R.ok(chatService.messages(id));
     }
 
+    @Operation(summary = "重命名会话")
+    @SaCheckPermission("ai:chat")
+    @PutMapping("/conversations/{id}/title")
+    public R<Boolean> renameConversation(@PathVariable long id, @Valid @RequestBody RenameConversationRequest request) {
+        return R.ok(chatService.renameConversation(id, request.title()));
+    }
+
     @Operation(summary = "删除会话")
     @SaCheckPermission("ai:chat")
     @DeleteMapping("/conversations/{id}")
     public R<Boolean> removeConversation(@PathVariable long id) {
         return R.ok(chatService.removeConversation(id));
+    }
+
+    @Operation(summary = "删除单条用户消息")
+    @SaCheckPermission("ai:chat")
+    @DeleteMapping("/messages/{id}")
+    public R<Boolean> removeMessage(@PathVariable long id) {
+        return R.ok(chatService.removeMessage(id));
     }
 }

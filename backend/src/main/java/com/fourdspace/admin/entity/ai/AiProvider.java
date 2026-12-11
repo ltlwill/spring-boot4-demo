@@ -37,6 +37,9 @@ public class AiProvider implements Serializable {
     @Schema(description = "供应商名称")
     private String providerName;
 
+    @Schema(description = "供应商 Logo 地址")
+    private String logoUrl;
+
     @Schema(description = "OpenAI 兼容接口基础地址")
     private String baseUrl;
 

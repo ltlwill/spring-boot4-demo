@@ -12,6 +12,7 @@ export interface AiAvailableModel {
 export interface AiAvailableProvider {
   id: number
   providerName: string
+  logoUrl?: string | null
   models: AiAvailableModel[]
 }
 
@@ -19,6 +20,7 @@ export interface AiProvider {
   id: number
   providerCode: string
   providerName: string
+  logoUrl?: string | null
   baseUrl: string
   apiKeyMasked?: string | null
   hasApiKey: boolean
@@ -33,6 +35,7 @@ export interface AiProvider {
 export interface AiProviderDraft {
   providerCode: string
   providerName: string
+  logoUrl?: string
   baseUrl: string
   apiKey?: string
   clearApiKey?: boolean
@@ -132,5 +135,11 @@ export const listAiConversationsApi = (): Promise<AiConversation[]> =>
 export const listAiMessagesApi = (conversationId: number): Promise<AiChatMessage[]> =>
   http.get(`/ai/conversations/${conversationId}/messages`)
 
+export const renameAiConversationApi = (conversationId: number, title: string): Promise<boolean> =>
+  http.put(`/ai/conversations/${conversationId}/title`, { title })
+
 export const deleteAiConversationApi = (conversationId: number): Promise<boolean> =>
   http.delete(`/ai/conversations/${conversationId}`)
+
+export const deleteAiMessageApi = (messageId: number): Promise<boolean> =>
+  http.delete(`/ai/messages/${messageId}`)

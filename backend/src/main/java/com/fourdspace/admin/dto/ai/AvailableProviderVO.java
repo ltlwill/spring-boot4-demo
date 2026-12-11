@@ -8,6 +8,7 @@ import java.util.List;
 public record AvailableProviderVO(
         Long id,
         String providerName,
+        String logoUrl,
         List<AvailableModelVO> models
 ) {
     public record AvailableModelVO(Long id, String modelCode, String displayName) {}

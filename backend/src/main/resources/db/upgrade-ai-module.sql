@@ -95,7 +95,7 @@ WHERE p.`i18n_key` = 'menu.ai'
 -- 页面：模型配置
 INSERT INTO `sys_menu`
 (`parent_id`, `menu_name`, `menu_name_en`, `i18n_key`, `menu_type`, `route_path`, `permission`, `icon`, `sort_order`, `visible`, `status`, `builtin`, `create_time`, `update_time`)
-SELECT p.`id`, '模型配置', 'Model Providers', 'menu.aiProvider', 2, 'ai/provider', 'ai:provider:list', 'settings-2', 2, 1, 1, 1, NOW(), NOW()
+SELECT p.`id`, '模型配置', 'Model Providers', 'menu.aiProvider', 2, 'ai/provider', 'ai:provider:list', 'cpu', 2, 1, 1, 1, NOW(), NOW()
 FROM `sys_menu` p
 WHERE p.`i18n_key` = 'menu.ai'
   AND NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `permission` = 'ai:provider:list');

@@ -1,35 +1,24 @@
 <script setup lang="ts">
-import { onBeforeUnmount, shallowRef, watch } from 'vue'
-import MarkdownIt from 'markdown-it'
-import hljs from 'highlight.js/lib/common'
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 import DOMPurify from 'dompurify'
+import copy from 'copy-to-clipboard'
+import { toast } from 'vue-sonner'
+import { renderMarkdown } from '@/utils/markdown'
+import { t } from '@/i18n'
 
 const props = defineProps<{
   content: string
   streaming?: boolean
 }>()
 
-const md = new MarkdownIt({
-  html: false,
-  linkify: true,
-  breaks: true,
-  highlight(code: string, lang: string): string {
-    if (!lang) return ''
-    const language = hljs.getLanguage(lang) ? lang : ''
-    if (!language) return ''
-    try {
-      return hljs.highlight(code, { language }).value
-    } catch {
-      return ''
-    }
-  },
-})
-
+const copyLabel = computed(() => t('aiChat.copyCode'))
 const html = shallowRef('')
 let timer: number | null = null
+let copiedTimer: number | null = null
+let copiedButton: HTMLElement | null = null
 
 function render(): void {
-  html.value = DOMPurify.sanitize(md.render(props.content))
+  html.value = DOMPurify.sanitize(renderMarkdown(props.content, copyLabel.value))
 }
 
 function clearTimer(): void {
@@ -39,8 +28,37 @@ function clearTimer(): void {
   }
 }
 
+function resetCopied(): void {
+  if (copiedTimer !== null) {
+    window.clearTimeout(copiedTimer)
+    copiedTimer = null
+  }
+  copiedButton?.classList.remove('is-copied')
+  copiedButton = null
+}
+
+function markCopied(button: HTMLElement): void {
+  resetCopied()
+  copiedButton = button
+  button.classList.add('is-copied')
+  copiedTimer = window.setTimeout(resetCopied, 2000)
+}
+
+async function onClick(event: MouseEvent): Promise<void> {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-copy-code]')
+  if (!button) return
+  const code = button.closest('.ai-code')?.querySelector('pre code')?.textContent ?? ''
+  const copied = await copy(code.replace(/\n$/, ''))
+  if (!copied) {
+    toast.error(t('aiChat.copyFailed'))
+    return
+  }
+  markCopied(button)
+  toast.success(t('aiChat.copied'))
+}
+
 watch(
-  () => props.content,
+  () => [props.content, copyLabel.value] as const,
   () => {
     if (!props.streaming) {
       clearTimer()
@@ -66,11 +84,14 @@ watch(
   },
 )
 
-onBeforeUnmount(clearTimer)
+onBeforeUnmount(() => {
+  clearTimer()
+  resetCopied()
+})
 </script>
 
 <template>
-  <div class="ai-markdown" v-html="html" />
+  <div class="ai-markdown" v-html="html" @click="onClick" />
 </template>
 
 <style scoped>
@@ -139,6 +160,72 @@ onBeforeUnmount(clearTimer)
   line-height: 1.6;
 }
 
+.ai-markdown :deep(.ai-code) {
+  margin: 0.7em 0;
+  overflow: hidden;
+  border-radius: 0.55rem;
+  background: #282c34;
+}
+
+.ai-markdown :deep(.ai-code pre) {
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ai-markdown :deep(.ai-code__bar) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.2rem 0.4rem 0.2rem 0.8rem;
+  background: rgba(255, 255, 255, 0.06);
+  color: #9da5b4;
+  font-size: 0.75em;
+  line-height: 1.5;
+}
+
+.ai-markdown :deep(.ai-code__lang) {
+  letter-spacing: 0.02em;
+}
+
+.ai-markdown :deep(.ai-code__copy) {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem;
+  border: none;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ai-markdown :deep(.ai-code__copy:hover) {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e5e9f0;
+}
+
+.ai-markdown :deep(.ai-code__copy:focus-visible) {
+  outline: 1px solid currentColor;
+}
+
+.ai-markdown :deep(.ai-code__icon) {
+  width: 0.95em;
+  height: 0.95em;
+}
+
+.ai-markdown :deep(.ai-code__icon--check) {
+  display: none;
+}
+
+.ai-markdown :deep(.ai-code__copy.is-copied .ai-code__icon--check) {
+  display: block;
+}
+
+.ai-markdown :deep(.ai-code__copy.is-copied .ai-code__icon:not(.ai-code__icon--check)) {
+  display: none;
+}
+
 .ai-markdown :deep(pre code) {
   background: transparent;
   padding: 0;
@@ -172,7 +259,6 @@ onBeforeUnmount(clearTimer)
 
 .ai-markdown :deep(th) {
   background: color-mix(in srgb, currentColor 6%, transparent);
-  font-weight: 600;
 }
 
 .ai-markdown :deep(hr) {

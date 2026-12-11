@@ -147,6 +147,44 @@ class AiModuleTest {
     }
 
     @Test
+    void providerLogoIsStoredValidatedAndExposed() throws Exception {
+        Map<String, Object> create = provider("logo", "Logo AI", "");
+        create.put("logoUrl", "  https://cdn.example.com/logo.svg  ");
+        assertCode(request("POST", "/ai/providers", admin, create), 200);
+        JSONObject record = firstRecord("logo");
+        long id = record.getLong("id");
+        assertThat(record.getStr("logoUrl")).isEqualTo("https://cdn.example.com/logo.svg");
+
+        assertCode(request("POST", "/ai/providers/" + id + "/models", admin,
+                model("logo-chat", "Logo Chat")), 200);
+        JSONArray available = request("GET", "/ai/providers/available", admin, null).getJSONArray("data");
+        assertThat(available.getJSONObject(0).getStr("logoUrl")).isEqualTo("https://cdn.example.com/logo.svg");
+
+        Map<String, Object> update = provider("logo", "Logo AI", "");
+        update.put("id", id);
+        update.put("logoUrl", "/provider-logos/local.png");
+        assertCode(request("PUT", "/ai/providers", admin, update), 200);
+        assertThat(firstRecord("logo").getStr("logoUrl")).isEqualTo("/provider-logos/local.png");
+
+        Map<String, Object> clear = provider("logo", "Logo AI", "");
+        clear.put("id", id);
+        clear.put("logoUrl", "   ");
+        assertCode(request("PUT", "/ai/providers", admin, clear), 200);
+        assertThat(firstRecord("logo").getStr("logoUrl")).isNull();
+
+        for (String invalid : List.of("javascript:alert(1)", "data:image/png;base64,AAAA",
+                "ftp://example.com/a.png", "cdn.example.com/a.png")) {
+            Map<String, Object> bad = provider("bad-logo", "Bad", "");
+            bad.put("logoUrl", invalid);
+            assertThat(request("POST", "/ai/providers", admin, bad).getInt("code")).as(invalid).isNotEqualTo(200);
+        }
+
+        Map<String, Object> tooLong = provider("long-logo", "Long", "");
+        tooLong.put("logoUrl", "https://cdn.example.com/" + "a".repeat(300));
+        assertThat(request("POST", "/ai/providers", admin, tooLong).getInt("code")).isNotEqualTo(200);
+    }
+
+    @Test
     void streamingChatEmitsSseAndPersistsMessages() throws Exception {
         assertCode(request("POST", "/ai/providers", admin, provider("mock", "Mock AI", "sk-stream-test")), 200);
         long providerId = firstRecord("mock").getLong("id");
@@ -199,6 +237,40 @@ class AiModuleTest {
         assertThat(messages.getJSONObject(1).getStr("content")).isEqualTo("你好，世界");
         assertThat(messages.getJSONObject(1).getStr("status")).isEqualTo("success");
         assertThat(messages.getJSONObject(1).getStr("modelCode")).isEqualTo("mock-chat");
+
+        long userMessageId = messages.getJSONObject(0).getLong("id");
+        long assistantMessageId = messages.getJSONObject(1).getLong("id");
+        assertThat(JSONUtil.parseObj(frames.get(0).data()).getLong("userMessageId")).isEqualTo(userMessageId);
+
+        assertThat(request("DELETE", "/ai/messages/" + assistantMessageId, admin, null).getInt("code"))
+                .isNotEqualTo(200);
+        assertThat(request("DELETE", "/ai/messages/" + userMessageId, reader, null).getInt("code"))
+                .isEqualTo(403);
+        assertCode(request("DELETE", "/ai/messages/" + userMessageId, admin, null), 200);
+        JSONArray remaining = request("GET", "/ai/conversations/" + conversationId + "/messages", admin, null)
+                .getJSONArray("data");
+        assertThat(remaining.size()).isEqualTo(1);
+        assertThat(remaining.getJSONObject(0).getStr("role")).isEqualTo("assistant");
+        assertThat(request("DELETE", "/ai/messages/" + userMessageId, admin, null).getInt("code"))
+                .isNotEqualTo(200);
+
+        Map<String, Object> rename = new HashMap<>();
+        rename.put("title", "  我的会话  ");
+        assertCode(request("PUT", "/ai/conversations/" + conversationId + "/title", admin, rename), 200);
+        assertThat(request("GET", "/ai/conversations", admin, null).getJSONArray("data")
+                .getJSONObject(0).getStr("title")).isEqualTo("我的会话");
+        assertThat(request("PUT", "/ai/conversations/" + conversationId + "/title", reader, rename)
+                .getInt("code")).isEqualTo(403);
+        assertThat(request("PUT", "/ai/conversations/99999/title", admin, rename).getInt("code"))
+                .isNotEqualTo(200);
+        Map<String, Object> blank = new HashMap<>();
+        blank.put("title", "   ");
+        assertThat(request("PUT", "/ai/conversations/" + conversationId + "/title", admin, blank)
+                .getInt("code")).isNotEqualTo(200);
+        Map<String, Object> tooLong = new HashMap<>();
+        tooLong.put("title", "超".repeat(51));
+        assertThat(request("PUT", "/ai/conversations/" + conversationId + "/title", admin, tooLong)
+                .getInt("code")).isNotEqualTo(200);
 
         assertThat(request("GET", "/ai/conversations/99999/messages", admin, null).getInt("code"))
                 .isNotEqualTo(200);

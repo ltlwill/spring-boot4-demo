@@ -90,6 +90,7 @@ public class AiProviderService {
             List<AiModel> models = grouped.get(provider.getId());
             if (models == null || models.isEmpty()) continue;
             result.add(new AvailableProviderVO(provider.getId(), provider.getProviderName(),
+                    provider.getLogoUrl(),
                     models.stream()
                             .map(model -> new AvailableProviderVO.AvailableModelVO(
                                     model.getId(), model.getModelCode(), model.getDisplayName()))
@@ -126,6 +127,7 @@ public class AiProviderService {
         var update = Wrappers.<AiProvider>lambdaUpdate()
                 .eq(AiProvider::getId, existing.getId())
                 .set(AiProvider::getProviderName, request.providerName().trim())
+                .set(AiProvider::getLogoUrl, normalizeLogoUrl(request.logoUrl()))
                 .set(AiProvider::getBaseUrl, normalizeBaseUrl(request.baseUrl()))
                 .set(AiProvider::getEnabled, request.enabled())
                 .set(AiProvider::getSortOrder, request.sortOrder())
@@ -240,6 +242,7 @@ public class AiProviderService {
 
     private void applyEditable(ProviderRequest request, AiProvider provider) {
         provider.setProviderName(request.providerName().trim());
+        provider.setLogoUrl(normalizeLogoUrl(request.logoUrl()));
         provider.setBaseUrl(normalizeBaseUrl(request.baseUrl()));
         provider.setEnabled(request.enabled());
         provider.setSortOrder(request.sortOrder());
@@ -259,6 +262,16 @@ public class AiProviderService {
         return value;
     }
 
+    /** 留空表示不设置或清除；只接受 http(s):// 与站内 / 开头的地址 */
+    private static String normalizeLogoUrl(String logoUrl) {
+        String value = StrUtil.trimToNull(logoUrl);
+        if (value == null) return null;
+        if (!value.startsWith("http://") && !value.startsWith("https://") && !value.startsWith("/")) {
+            throw new BusinessException("Logo 地址必须是 http(s):// 或 / 开头的地址");
+        }
+        return value;
+    }
+
     private ProviderVO toVO(AiProvider provider, long modelCount) {
         String masked = null;
         boolean hasKey = StrUtil.isNotBlank(provider.getApiKeyCipher());
@@ -270,6 +283,7 @@ public class AiProviderService {
             }
         }
         return new ProviderVO(provider.getId(), provider.getProviderCode(), provider.getProviderName(),
+                provider.getLogoUrl(),
                 provider.getBaseUrl(), masked, hasKey, provider.getEnabled(), provider.getSortOrder(),
                 provider.getRemark(), modelCount, provider.getCreateTime(), provider.getUpdateTime());
     }

@@ -189,3 +189,18 @@ test('landing page detection follows granted page menus only', () => {
   assert.equal(policy.firstMenuPath([]), null)
   assert.equal(policy.hasMenuRoute([], 'dashboard'), false)
 })
+
+test('page menus resolve by route path regardless of leading and trailing slashes', () => {
+  assert.equal(policy.findMenuByRoute(tree, '/system/user')?.id, 3)
+  assert.equal(policy.findMenuByRoute(tree, 'system/user')?.id, 3)
+  assert.equal(policy.findMenuByRoute(tree, '/system/user/')?.id, 3)
+  assert.equal(policy.findMenuByRoute(tree, '/system/role')?.id, 8)
+})
+
+test('route lookup ignores button and external menus and unknown paths', () => {
+  const external = [{ id: 9, parentId: 0, menuName: 'Docs', menuType: 4, routePath: 'https://example.com', sortOrder: 0, visible: 1, status: 1, builtin: 0 }]
+  assert.equal(policy.findMenuByRoute(tree, '/system/user/update'), undefined)
+  assert.equal(policy.findMenuByRoute(external, '/https://example.com'), undefined)
+  assert.equal(policy.findMenuByRoute(tree, '/system/nope'), undefined)
+  assert.equal(policy.findMenuByRoute([], '/system/user'), undefined)
+})

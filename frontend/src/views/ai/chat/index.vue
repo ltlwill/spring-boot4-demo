@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import {
   Bot,
+  Copy,
   History,
   MessageSquarePlus,
+  Pencil,
   Plus,
   Send,
   Sparkles,
@@ -13,22 +15,36 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import { NButton, NDrawer, NDrawerContent, NSelect, NSpin } from 'naive-ui'
-import type { SelectGroupOption } from 'naive-ui'
+import type { SelectGroupOption, SelectOption } from 'naive-ui'
+import copy from 'copy-to-clipboard'
 import {
   availableProvidersApi,
   deleteAiConversationApi,
+  deleteAiMessageApi,
   listAiConversationsApi,
   listAiMessagesApi,
+  renameAiConversationApi,
 } from '@/api/ai'
 import type { AiAvailableProvider, AiChatMessage, AiConversation } from '@/api/ai'
 import { useUserStore } from '@/stores/user'
 import { confirm } from '@/composables/confirm'
 import { postSse } from '@/utils/sse'
+import {
+  COMPOSER_AUTO_MAX_HEIGHT,
+  COMPOSER_MIN_HEIGHT,
+  clampComposerHeight,
+  composerMaxHeight,
+} from '@/utils/composer-height'
+import { captureScroll, restoredScrollTop } from '@/utils/scroll-anchor'
+import type { ScrollSnapshot } from '@/utils/scroll-anchor'
+import { formatSeconds } from '@/utils/latency'
 import { t } from '@/i18n'
 import MarkdownView from '@/components/MarkdownView.vue'
+import ProviderLogo from '@/components/ProviderLogo.vue'
 
 interface ChatItem {
   key: string
+  id?: number
   role: 'user' | 'assistant'
   content: string
   status?: 'success' | 'error' | 'interrupted'
@@ -39,6 +55,7 @@ interface ChatItem {
 }
 
 const MODEL_STORAGE_KEY = 'ai-selected-model'
+const HEIGHT_STORAGE_KEY = 'ai-composer-height'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -56,11 +73,25 @@ const input = ref('')
 const messagesEl = ref<HTMLElement | null>(null)
 const inputEl = ref<HTMLTextAreaElement | null>(null)
 const historyVisible = ref(false)
+const renamingId = ref<number | null>(null)
+const renameDraft = ref('')
+
+/* 输入框高度：null 表示跟随内容自动增长，非 null 表示用户手动拖拽过 */
+const viewportHeight = ref(window.innerHeight)
+const composerCeiling = computed(() => composerMaxHeight(viewportHeight.value))
+const composerHeight = ref<number | null>(null)
+const composerHeightNow = ref(COMPOSER_MIN_HEIGHT)
+const resizing = ref(false)
+let dragStartY = 0
+let dragStartHeight = 0
 
 let localSeq = 0
 let messageRequest = 0
 let stopRequested = false
 const abortController = ref<AbortController | null>(null)
+/* 生成中的删除需要等本轮流结束后再调删除接口，避免后端还在写消息 */
+let streamCompletion: Promise<void> | null = null
+let completeStream: (() => void) | null = null
 
 /* 打字机：SSE 增量先入队，再按帧平滑消费 */
 let frameId = 0
@@ -83,12 +114,26 @@ const modelGroups = computed<SelectGroupOption[]>(() =>
       type: 'group',
       label: provider.providerName,
       key: `provider-${provider.id}`,
+      logoUrl: provider.logoUrl ?? null,
       children: provider.models.map((model) => ({
         label: model.displayName || model.modelCode,
         value: model.id,
+        logoUrl: provider.logoUrl ?? null,
+        providerName: provider.providerName,
       })),
     })),
 )
+
+/* 分组标题与模型项共用一个渲染函数：供应商图标 + 文本，未配置或加载失败时回退首字母 */
+function renderModelLabel(option: SelectOption | SelectGroupOption) {
+  const isGroup = 'type' in option && option.type === 'group'
+  const label = String(option.label ?? '')
+  const name = isGroup ? label : String(option.providerName ?? label)
+  return h('div', { class: 'flex min-w-0 items-center gap-2' }, [
+    h(ProviderLogo, { name, logoUrl: option.logoUrl as string | null, size: 18 }),
+    h('span', { class: 'truncate' }, label),
+  ])
+}
 
 function allModelIds(): number[] {
   return providers.value.flatMap((provider) => provider.models.map((model) => model.id))
@@ -151,11 +196,20 @@ async function refreshConversations(): Promise<void> {
   }
 }
 
+/* 切页签时 keep-alive 摘挂 DOM 会丢失列表 scrollTop，滚动时记快照、回来时恢复 */
+let scrollSnapshot: ScrollSnapshot = { top: 0, atBottom: true }
+
+function onMessagesScroll(): void {
+  const el = messagesEl.value
+  // keep-alive 摘挂 DOM 时会触发 scroll 且尺寸归零，此时不能覆盖快照
+  if (!el || !el.isConnected || el.clientHeight === 0) return
+  scrollSnapshot = captureScroll(el)
+}
+
 function scrollToBottom(force = false): void {
   const el = messagesEl.value
   if (!el) return
-  const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
-  if (force || nearBottom) el.scrollTop = el.scrollHeight
+  if (force || captureScroll(el).atBottom) el.scrollTop = el.scrollHeight
 }
 
 function scheduleFrame(): void {
@@ -184,6 +238,7 @@ function flushTypewriter(): void {
 function toItem(message: AiChatMessage): ChatItem {
   return {
     key: `msg-${message.id}`,
+    id: message.id,
     role: message.role === 'user' ? 'user' : 'assistant',
     content: message.content,
     status: message.status,
@@ -195,7 +250,7 @@ function toItem(message: AiChatMessage): ChatItem {
 function resetComposer(): void {
   input.value = ''
   nextTick(() => {
-    autosize()
+    applyComposerHeight()
     inputEl.value?.focus()
   })
 }
@@ -210,12 +265,19 @@ function newChat(): void {
 }
 
 async function selectConversation(id: number): Promise<void> {
-  if (streaming.value || id === currentConversationId.value) {
+  if (id === currentConversationId.value) {
     historyVisible.value = false
     return
   }
-  currentConversationId.value = id
+  if (streaming.value) {
+    const ok = await confirm(t('aiChat.switchStopConfirm'))
+    if (!ok) return
+    const pending = streamCompletion
+    stop()
+    if (pending) await pending
+  }
   historyVisible.value = false
+  currentConversationId.value = id
   const token = ++messageRequest
   messagesLoading.value = true
   try {
@@ -231,11 +293,95 @@ async function selectConversation(id: number): Promise<void> {
   }
 }
 
+/* 删除单条消息后需要按原会话重载消息（selectConversation 同 id 会直接返回） */
+async function reloadConversationMessages(conversationId: number): Promise<void> {
+  const token = ++messageRequest
+  const el = messagesEl.value
+  const snapshot = el ? captureScroll(el) : null
+  try {
+    const list = await listAiMessagesApi(conversationId)
+    if (token !== messageRequest || currentConversationId.value !== conversationId) return
+    messages.value = list.map(toItem)
+    await nextTick()
+    const current = messagesEl.value
+    if (current && snapshot) current.scrollTop = restoredScrollTop(current, snapshot)
+  } catch {
+    // 请求拦截器已提示
+  }
+}
+
+async function copyMessage(message: ChatItem): Promise<void> {
+  const copied = await copy(message.content)
+  if (!copied) {
+    toast.error(t('aiChat.copyFailed'))
+    return
+  }
+  toast.success(t('aiChat.copyMessageSuccess'))
+}
+
+async function removeMessage(message: ChatItem): Promise<void> {
+  const conversationId = currentConversationId.value
+  if (message.id == null || conversationId === null || streaming.value) return
+  const ok = await confirm(t('aiChat.deleteMessageConfirm'))
+  if (!ok) return
+  try {
+    await deleteAiMessageApi(message.id)
+    toast.success(t('aiChat.deleteMessageSuccess'))
+    if (currentConversationId.value === conversationId) {
+      await reloadConversationMessages(conversationId)
+    }
+    await refreshConversations()
+  } catch {
+    // 请求拦截器已提示
+  }
+}
+
+async function startRename(conversation: AiConversation): Promise<void> {
+  renamingId.value = conversation.id
+  renameDraft.value = conversation.title || ''
+  await nextTick()
+  const input = [...document.querySelectorAll<HTMLInputElement>('[data-rename-input]')]
+    .find((el) => el.offsetParent !== null)
+  input?.focus()
+  input?.select()
+}
+
+function cancelRename(): void {
+  renamingId.value = null
+  renameDraft.value = ''
+}
+
+async function commitRename(conversation: AiConversation): Promise<void> {
+  if (renamingId.value !== conversation.id) return
+  const title = renameDraft.value.trim()
+  if (!title) {
+    toast.error(t('aiChat.renameEmpty'))
+    return
+  }
+  if (title === (conversation.title ?? '')) {
+    cancelRename()
+    return
+  }
+  renamingId.value = null
+  renameDraft.value = ''
+  try {
+    await renameAiConversationApi(conversation.id, title)
+    conversation.title = title
+    toast.success(t('aiChat.renameSuccess'))
+  } catch {
+    // 请求拦截器已提示
+  }
+}
+
 async function removeConversation(conversation: AiConversation): Promise<void> {
-  if (streaming.value) return
   const title = conversation.title || t('aiChat.untitled')
   const ok = await confirm(t('aiChat.deleteConfirm', { title }))
   if (!ok) return
+  if (streaming.value) {
+    const pending = streamCompletion
+    stop()
+    if (pending) await pending
+  }
   try {
     await deleteAiConversationApi(conversation.id)
     toast.success(t('aiChat.deleteSuccess'))
@@ -275,6 +421,9 @@ async function send(): Promise<void> {
   pendingText = ''
   streaming.value = true
   stopRequested = false
+  streamCompletion = new Promise((resolve) => {
+    completeStream = resolve
+  })
   let failure = ''
   const controller = new AbortController()
   abortController.value = controller
@@ -287,8 +436,9 @@ async function send(): Promise<void> {
         signal: controller.signal,
         onEvent: (message) => {
           if (message.event === 'start') {
-            const payload = JSON.parse(message.data) as { conversationId?: number }
+            const payload = JSON.parse(message.data) as { conversationId?: number; userMessageId?: number }
             if (payload.conversationId) currentConversationId.value = payload.conversationId
+            if (payload.userMessageId) userItem.id = payload.userMessageId
           } else if (message.event === 'delta') {
             const payload = JSON.parse(message.data) as { content?: string }
             if (payload.content) {
@@ -329,6 +479,9 @@ async function send(): Promise<void> {
     await nextTick()
     scrollToBottom()
     inputEl.value?.focus()
+    completeStream?.()
+    completeStream = null
+    streamCompletion = null
   }
 }
 
@@ -344,11 +497,88 @@ function onComposerKeydown(event: KeyboardEvent): void {
   void send()
 }
 
-function autosize(): void {
+function applyComposerHeight(): void {
   const el = inputEl.value
   if (!el) return
   el.style.height = 'auto'
-  el.style.height = `${Math.min(el.scrollHeight, 168)}px`
+  const content = Math.min(el.scrollHeight, COMPOSER_AUTO_MAX_HEIGHT)
+  const manual = composerHeight.value
+  const next = clampComposerHeight(manual === null ? content : Math.max(manual, content), viewportHeight.value)
+  el.style.height = `${next}px`
+  composerHeightNow.value = next
+}
+
+function persistComposerHeight(): void {
+  if (composerHeight.value === null) return
+  try {
+    localStorage.setItem(HEIGHT_STORAGE_KEY, String(Math.round(composerHeight.value)))
+  } catch {
+    // 浏览器禁用存储时仅本次会话生效。
+  }
+}
+
+function readStoredHeight(): number | null {
+  try {
+    const stored = Number(localStorage.getItem(HEIGHT_STORAGE_KEY))
+    if (!Number.isFinite(stored) || stored <= 0) return null
+    return clampComposerHeight(stored, viewportHeight.value)
+  } catch {
+    return null
+  }
+}
+
+function resetComposerHeight(): void {
+  composerHeight.value = null
+  try {
+    localStorage.removeItem(HEIGHT_STORAGE_KEY)
+  } catch {
+    // 存储不可用不影响本次重置。
+  }
+  applyComposerHeight()
+}
+
+function onResizeStart(event: PointerEvent): void {
+  const el = inputEl.value
+  if (!el) return
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  resizing.value = true
+  dragStartY = event.clientY
+  dragStartHeight = el.getBoundingClientRect().height
+}
+
+function onResizeMove(event: PointerEvent): void {
+  if (!resizing.value) return
+  composerHeight.value = clampComposerHeight(
+    dragStartHeight + (dragStartY - event.clientY),
+    viewportHeight.value,
+  )
+  applyComposerHeight()
+}
+
+function onResizeEnd(event: PointerEvent): void {
+  if (!resizing.value) return
+  resizing.value = false
+  const handle = event.currentTarget as HTMLElement
+  if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId)
+  persistComposerHeight()
+}
+
+function onResizeKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+  event.preventDefault()
+  const base = composerHeight.value ?? composerHeightNow.value
+  const delta = event.key === 'ArrowUp' ? 16 : -16
+  composerHeight.value = clampComposerHeight(base + delta, viewportHeight.value)
+  applyComposerHeight()
+  persistComposerHeight()
+}
+
+function onWindowResize(): void {
+  viewportHeight.value = window.innerHeight
+  if (composerHeight.value !== null) {
+    composerHeight.value = clampComposerHeight(composerHeight.value, viewportHeight.value)
+  }
+  applyComposerHeight()
 }
 
 function goProvider(): void {
@@ -356,13 +586,30 @@ function goProvider(): void {
 }
 
 onMounted(async () => {
+  viewportHeight.value = window.innerHeight
+  composerHeight.value = readStoredHeight()
+  applyComposerHeight()
+  window.addEventListener('resize', onWindowResize)
   await Promise.all([loadAvailability(), refreshConversations()])
   if (currentConversationId.value === null && messages.value.length === 0) {
-    inputEl.value?.focus()
+    // 刷新页面后默认打开最近一条会话，而不是空白新对话
+    const latest = conversations.value[0]
+    if (latest) {
+      await selectConversation(latest.id)
+    } else {
+      inputEl.value?.focus()
+    }
   }
 })
 
+onActivated(async () => {
+  await nextTick()
+  const el = messagesEl.value
+  if (el) el.scrollTop = restoredScrollTop(el, scrollSnapshot)
+})
+
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', onWindowResize)
   abortController.value?.abort()
   if (frameId) cancelAnimationFrame(frameId)
 })
@@ -396,12 +643,33 @@ onBeforeUnmount(() => {
           :aria-current="conversation.id === currentConversationId ? 'true' : undefined"
           @click="selectConversation(conversation.id)"
         >
-          <span class="min-w-0 flex-1 truncate">{{ conversation.title || t('aiChat.untitled') }}</span>
+          <input
+            v-if="renamingId === conversation.id"
+            v-model="renameDraft"
+            data-rename-input
+            maxlength="50"
+            class="min-w-0 flex-1 rounded border border-primary/50 bg-base-100 px-2 py-0.5 text-sm text-base-content outline-none"
+            :aria-label="t('aiChat.renameConversation')"
+            @click.stop
+            @keydown.enter.prevent="commitRename(conversation)"
+            @keydown.esc.prevent="cancelRename()"
+            @blur="commitRename(conversation)"
+          />
+          <span v-else class="min-w-0 flex-1 truncate">{{ conversation.title || t('aiChat.untitled') }}</span>
           <button
+            v-if="renamingId !== conversation.id"
+            type="button"
+            class="cursor-pointer rounded p-1 text-base-content/40 opacity-0 transition-opacity hover:bg-base-content/10 hover:text-primary group-hover:opacity-100 focus-visible:opacity-100"
+            :aria-label="t('aiChat.renameConversation')"
+            @click.stop="startRename(conversation)"
+          >
+            <Pencil class="size-3.5" />
+          </button>
+          <button
+            v-if="renamingId !== conversation.id"
             type="button"
             class="cursor-pointer rounded p-1 text-base-content/40 opacity-0 transition-opacity hover:bg-base-content/10 hover:text-error group-hover:opacity-100 focus-visible:opacity-100"
             :aria-label="t('aiChat.deleteConversation')"
-            :disabled="streaming"
             @click.stop="removeConversation(conversation)"
           >
             <Trash2 class="size-3.5" />
@@ -426,21 +694,10 @@ onBeforeUnmount(() => {
           </template>
         </NButton>
         <div class="min-w-0 flex-1 truncate text-sm font-medium text-base-content/80">{{ currentTitle }}</div>
-        <div class="w-48 shrink-0 sm:w-60">
-          <NSelect
-            v-model:value="selectedModelId"
-            size="small"
-            :options="modelGroups"
-            :placeholder="t('aiChat.modelPlaceholder')"
-            :loading="availabilityLoading"
-            :disabled="streaming || !hasModels"
-            :clearable="false"
-          />
-        </div>
       </header>
 
       <div class="relative min-h-0 flex-1">
-        <div ref="messagesEl" class="h-full overflow-y-auto px-4 py-5">
+        <div ref="messagesEl" class="h-full overflow-y-auto px-4 py-5" @scroll.passive="onMessagesScroll">
           <div v-if="!messages.length && !messagesLoading" class="flex h-full flex-col items-center justify-center px-6 text-center">
             <div class="mb-3 flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
               <Sparkles class="size-6" />
@@ -460,10 +717,29 @@ onBeforeUnmount(() => {
 
           <div v-else class="mx-auto flex max-w-3xl flex-col gap-6">
             <template v-for="message in messages" :key="message.key">
-              <div v-if="message.role === 'user'" class="flex justify-end">
+              <div v-if="message.role === 'user'" class="group flex flex-col items-end gap-1">
                 <div class="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-content">{{ message.content }}</div>
+                <div class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                  <button
+                    type="button"
+                    class="cursor-pointer rounded p-1 text-base-content/40 transition-colors hover:bg-base-content/10 hover:text-primary"
+                    :aria-label="t('aiChat.copyMessage')"
+                    @click="copyMessage(message)"
+                  >
+                    <Copy class="size-3.5" />
+                  </button>
+                  <button
+                    v-if="message.id != null && !streaming"
+                    type="button"
+                    class="cursor-pointer rounded p-1 text-base-content/40 transition-colors hover:bg-base-content/10 hover:text-error"
+                    :aria-label="t('aiChat.deleteMessage')"
+                    @click="removeMessage(message)"
+                  >
+                    <Trash2 class="size-3.5" />
+                  </button>
+                </div>
               </div>
-              <div v-else class="flex gap-3">
+              <div v-else class="group flex gap-3">
                 <div class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                   <Bot class="size-4" />
                 </div>
@@ -471,7 +747,7 @@ onBeforeUnmount(() => {
                   <div class="mb-1 flex flex-wrap items-center gap-2 text-xs text-base-content/50">
                     <span>{{ t('aiChat.assistant') }}</span>
                     <span v-if="message.modelCode" class="rounded bg-base-200 px-1.5 py-0.5">{{ message.modelCode }}</span>
-                    <span v-if="message.latencyMs != null">{{ t('aiChat.latency', { ms: message.latencyMs }) }}</span>
+                    <span v-if="message.latencyMs != null">{{ t('aiChat.latency', { seconds: formatSeconds(message.latencyMs) }) }}</span>
                   </div>
                   <MarkdownView v-if="message.content" :content="message.content" :streaming="message.streaming" />
                   <div v-else-if="message.streaming" class="flex items-center gap-1 py-2 text-base-content/40" :aria-label="t('aiChat.generating')">
@@ -482,6 +758,16 @@ onBeforeUnmount(() => {
                   <p v-if="message.error" class="mt-1 text-xs text-error">{{ t('aiChat.failed', { message: message.error }) }}</p>
                   <p v-else-if="message.status === 'interrupted'" class="mt-1 text-xs text-warning">{{ t('aiChat.stopped') }}</p>
                   <p v-else-if="message.status === 'error'" class="mt-1 text-xs text-error">{{ t('aiChat.errorStatus') }}</p>
+                  <div v-if="message.content && !message.streaming" class="mt-1 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                    <button
+                      type="button"
+                      class="cursor-pointer rounded p-1 text-base-content/40 transition-colors hover:bg-base-content/10 hover:text-primary"
+                      :aria-label="t('aiChat.copyMessage')"
+                      @click="copyMessage(message)"
+                    >
+                      <Copy class="size-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </template>
@@ -494,45 +780,83 @@ onBeforeUnmount(() => {
       </div>
 
       <footer class="shrink-0 border-t border-base-300 p-3">
-        <div class="mx-auto flex max-w-3xl items-end gap-2">
-          <textarea
-            ref="inputEl"
-            v-model="input"
-            rows="1"
-            maxlength="8000"
-            class="max-h-[168px] min-h-[42px] w-full resize-none rounded-xl border border-base-300 bg-base-100 px-3 py-2.5 text-sm leading-6 text-base-content outline-none transition-colors placeholder:text-base-content/40 focus:border-primary/60"
-            :placeholder="hasModels ? t('aiChat.inputPlaceholder') : t('aiChat.noModelsTitle')"
-            :disabled="!hasModels"
-            :aria-label="t('aiChat.inputPlaceholder')"
-            @keydown="onComposerKeydown"
-            @input="autosize"
-          />
-          <NButton
-            v-if="streaming"
-            circle
-            size="medium"
-            type="warning"
-            secondary
-            :aria-label="t('aiChat.stop')"
-            @click="stop"
+        <div class="mx-auto max-w-3xl">
+          <div
+            role="separator"
+            tabindex="0"
+            aria-orientation="horizontal"
+            :aria-label="t('aiChat.resizeInput')"
+            :aria-valuemin="COMPOSER_MIN_HEIGHT"
+            :aria-valuemax="composerCeiling"
+            :aria-valuenow="composerHeightNow"
+            class="group mb-1 flex h-3 w-full cursor-ns-resize touch-none select-none items-center justify-center outline-none"
+            @pointerdown="onResizeStart"
+            @pointermove="onResizeMove"
+            @pointerup="onResizeEnd"
+            @pointercancel="onResizeEnd"
+            @dblclick="resetComposerHeight"
+            @keydown="onResizeKeydown"
           >
-            <template #icon>
-              <Square class="size-4" />
-            </template>
-          </NButton>
-          <NButton
-            v-else
-            circle
-            size="medium"
-            type="primary"
-            :disabled="!canSend"
-            :aria-label="t('aiChat.send')"
-            @click="send"
-          >
-            <template #icon>
-              <Send class="size-4" />
-            </template>
-          </NButton>
+            <span
+              class="h-1 w-10 rounded-full bg-base-content/20 transition-colors group-hover:bg-base-content/40 group-focus-visible:bg-primary"
+            />
+          </div>
+          <div class="rounded-2xl border border-base-300 bg-base-100 transition-colors focus-within:border-primary/60">
+            <textarea
+              ref="inputEl"
+              v-model="input"
+              rows="1"
+              maxlength="8000"
+              class="block min-h-[42px] w-full resize-none overflow-y-auto rounded-t-2xl bg-transparent px-3 pt-2.5 pb-1 text-sm leading-6 text-base-content outline-none placeholder:text-base-content/40"
+              :placeholder="hasModels ? t('aiChat.inputPlaceholder') : t('aiChat.noModelsTitle')"
+              :disabled="!hasModels"
+              :aria-label="t('aiChat.inputPlaceholder')"
+              @keydown="onComposerKeydown"
+              @input="applyComposerHeight"
+            />
+            <div class="flex items-center justify-between gap-2 px-2 pb-2">
+              <div class="w-40 min-w-0 sm:w-48">
+                <NSelect
+                  v-model:value="selectedModelId"
+                  size="small"
+                  :options="modelGroups"
+                  :render-label="renderModelLabel"
+                  :placeholder="t('aiChat.modelPlaceholder')"
+                  :loading="availabilityLoading"
+                  :disabled="streaming || !hasModels"
+                  :clearable="false"
+                  :consistent-menu-width="false"
+                  :aria-label="t('aiChat.modelPlaceholder')"
+                />
+              </div>
+              <NButton
+                v-if="streaming"
+                circle
+                size="medium"
+                type="warning"
+                secondary
+                :aria-label="t('aiChat.stop')"
+                @click="stop"
+              >
+                <template #icon>
+                  <Square class="size-4" />
+                </template>
+              </NButton>
+              <NButton
+                v-else
+                circle
+                size="medium"
+                type="primary"
+                :disabled="!canSend"
+                :aria-label="t('aiChat.send')"
+                @click="send"
+              >
+                <template #icon>
+                  <Send class="size-4" />
+                </template>
+              </NButton>
+            </div>
+          </div>
         </div>
       </footer>
     </section>
@@ -557,12 +881,33 @@ onBeforeUnmount(() => {
             "
             @click="selectConversation(conversation.id)"
           >
-            <span class="min-w-0 flex-1 truncate">{{ conversation.title || t('aiChat.untitled') }}</span>
+            <input
+              v-if="renamingId === conversation.id"
+              v-model="renameDraft"
+              data-rename-input
+              maxlength="50"
+              class="min-w-0 flex-1 rounded border border-primary/50 bg-base-100 px-2 py-0.5 text-sm text-base-content outline-none"
+              :aria-label="t('aiChat.renameConversation')"
+              @click.stop
+              @keydown.enter.prevent="commitRename(conversation)"
+              @keydown.esc.prevent="cancelRename()"
+              @blur="commitRename(conversation)"
+            />
+            <span v-else class="min-w-0 flex-1 truncate">{{ conversation.title || t('aiChat.untitled') }}</span>
             <button
+              v-if="renamingId !== conversation.id"
+              type="button"
+              class="cursor-pointer rounded p-1 text-base-content/40 hover:bg-base-content/10 hover:text-primary"
+              :aria-label="t('aiChat.renameConversation')"
+              @click.stop="startRename(conversation)"
+            >
+              <Pencil class="size-3.5" />
+            </button>
+            <button
+              v-if="renamingId !== conversation.id"
               type="button"
               class="cursor-pointer rounded p-1 text-base-content/40 hover:bg-base-content/10 hover:text-error"
               :aria-label="t('aiChat.deleteConversation')"
-              :disabled="streaming"
               @click.stop="removeConversation(conversation)"
             >
               <Trash2 class="size-3.5" />

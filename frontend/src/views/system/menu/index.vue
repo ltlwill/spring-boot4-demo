@@ -4,7 +4,6 @@ import { toast } from 'vue-sonner'
 import {
   Eye,
   EyeOff,
-  ListTree,
   Pencil,
   Plus,
   RefreshCw,
@@ -18,6 +17,7 @@ import { deleteMenuApi, menuTreeApi } from '@/api/menu'
 import type { MenuEditorTarget, MenuType, SysMenu } from '@/api/menu'
 import { confirm } from '@/composables/confirm'
 import { usePageAccess } from '@/composables/usePageAccess'
+import { useMenuIcon } from '@/composables/useMenuIcon'
 import { filterMenuTree } from '@/utils/menu-management'
 import { menuDisplayName } from '@/utils/menu-display'
 import { menuIconMap } from '@/utils/menu-icons'
@@ -25,6 +25,7 @@ import { t } from '@/i18n'
 import MenuItemDialog from './MenuItemDialog.vue'
 
 const { store, ensureAccess } = usePageAccess('menu:list')
+const pageIcon = useMenuIcon()
 const loading = ref(false)
 const deletingId = ref<number | null>(null)
 const tree = ref<SysMenu[]>([])
@@ -262,7 +263,7 @@ onMounted(() => {
     <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="flex items-center gap-2 text-base font-semibold">
-          <ListTree :size="18" />
+          <component :is="pageIcon" v-if="pageIcon" :size="18" />
           {{ t('menuPage.list') }}
         </h2>
         <div class="flex flex-wrap items-center gap-2">

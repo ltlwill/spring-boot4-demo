@@ -119,6 +119,13 @@ export function hasMenuRoute(tree: SysMenu[], routePath: string): boolean {
   return flattenMenus(tree).some(menu => menu.menuType === 2 && menu.routePath === routePath)
 }
 
+/** 按页面路由查菜单（忽略首尾斜杠），只匹配页面菜单，供页面标题图标等复用菜单配置 */
+export function findMenuByRoute(tree: SysMenu[], path: string): SysMenu | undefined {
+  const route = path.replace(/^\/+|\/+$/g, '')
+  if (!route) return undefined
+  return flattenMenus(tree).find(menu => menu.menuType === 2 && menu.routePath === route)
+}
+
 /** 菜单树中第一个可落地的地址（页面菜单或外链菜单），没有可用菜单时返回 null */
 export function firstMenuPath(tree: SysMenu[]): string | null {
   for (const menu of flattenMenus(tree)) {

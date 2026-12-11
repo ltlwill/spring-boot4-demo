@@ -53,6 +53,7 @@ public class AiChatService {
     private static final long EMITTER_TIMEOUT_MS = 10 * 60 * 1000L;
     private static final long HEARTBEAT_SECONDS = 15;
     private static final int MAX_TITLE_LENGTH = 20;
+    private static final int MAX_RENAME_TITLE_LENGTH = 50;
     private static final int MAX_CONVERSATIONS = 100;
     private static final int MAX_MESSAGES = 500;
 
@@ -93,6 +94,7 @@ public class AiChatService {
     }
 
     private record PreparedChat(long conversationId, long userId, String title, long modelId,
+                                long userMessageId,
                                 String baseUrl, String apiKey, String modelCode,
                                 List<AiUpstreamClient.ChatTurn> messages) {}
 
@@ -121,12 +123,50 @@ public class AiChatService {
                 .last("LIMIT " + MAX_MESSAGES));
     }
 
+    /** 重命名自己的会话；自动标题只在新建会话时生成，重命名后不会被后续消息覆盖 */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean renameConversation(long conversationId, String title) {
+        requireOwnConversation(conversationId, StpUtil.getLoginIdAsLong());
+        String normalized = title.replaceAll("\\s+", " ").trim();
+        if (normalized.isEmpty()) throw new BusinessException("会话标题不能为空");
+        if (normalized.codePointCount(0, normalized.length()) > MAX_RENAME_TITLE_LENGTH) {
+            throw new BusinessException("会话标题不能超过" + MAX_RENAME_TITLE_LENGTH + "个字符");
+        }
+        return conversationMapper.update(null, Wrappers.<AiConversation>lambdaUpdate()
+                .eq(AiConversation::getId, conversationId)
+                .set(AiConversation::getTitle, normalized)) > 0;
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public boolean removeConversation(long conversationId) {
         requireOwnConversation(conversationId, StpUtil.getLoginIdAsLong());
         messageMapper.delete(Wrappers.<AiMessage>lambdaQuery()
                 .eq(AiMessage::getConversationId, conversationId));
         return conversationMapper.deleteById(conversationId) > 0;
+    }
+
+    /** 仅允许删除自己会话中的用户消息；其后的 AI 回复保留，会话本身不删除 */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean removeMessage(long messageId) {
+        long userId = StpUtil.getLoginIdAsLong();
+        AiMessage message = messageMapper.selectById(messageId);
+        if (message == null) throw new BusinessException("消息不存在或已删除");
+        requireOwnConversation(message.getConversationId(), userId);
+        if (!ROLE_USER.equals(message.getRole())) {
+            throw new BusinessException("只能删除自己发送的消息");
+        }
+        if (messageMapper.deleteById(messageId) <= 0) return false;
+
+        List<AiMessage> latest = messageMapper.selectList(Wrappers.<AiMessage>lambdaQuery()
+                .eq(AiMessage::getConversationId, message.getConversationId())
+                .orderByDesc(AiMessage::getId)
+                .last("LIMIT 1"));
+        if (!latest.isEmpty() && latest.get(0).getCreateTime() != null) {
+            conversationMapper.update(null, Wrappers.<AiConversation>lambdaUpdate()
+                    .eq(AiConversation::getId, message.getConversationId())
+                    .set(AiConversation::getLastMessageTime, latest.get(0).getCreateTime()));
+        }
+        return true;
     }
 
     /* ------------------------------------------------------------------
@@ -160,6 +200,7 @@ public class AiChatService {
         String errorMessage = null;
         boolean startSent = send(emitter, "start", Map.of(
                 "conversationId", chat.conversationId(),
+                "userMessageId", chat.userMessageId(),
                 "title", chat.title(),
                 "modelId", chat.modelId()));
         ScheduledFuture<?> heartbeat = heartbeatScheduler.scheduleAtFixedRate(() -> {
@@ -293,6 +334,7 @@ public class AiChatService {
             turns.add(new AiUpstreamClient.ChatTurn(message.getRole(), message.getContent()));
         }
         return new PreparedChat(conversation.getId(), userId, conversation.getTitle(), model.getId(),
+                userMessage.getId(),
                 provider.getBaseUrl(), apiKey, model.getModelCode(), turns);
     }
 
