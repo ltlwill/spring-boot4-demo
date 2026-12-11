@@ -26,6 +26,12 @@ logging:
     root: WARN
     com.fourdspace.admin: OFF
 
+file:
+  base-path: ${java.io.tmpdir}/adm-file-test
+  max-size: 2KB
+  allowed-exts: txt,png,jpg,jpeg,pdf,zip,html,htm,js,css,java,cmd,bat,json,yml,yaml,sh
+  sign-secret: test-file-sign-secret
+  preview-expire-seconds: 300
 ai:
   secret-key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
   connect-timeout-seconds: 5

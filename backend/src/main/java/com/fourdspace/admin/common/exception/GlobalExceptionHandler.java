@@ -11,6 +11,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.stream.Collectors;
 
@@ -67,6 +68,13 @@ public class GlobalExceptionHandler {
                 .map(FieldError::getDefaultMessage)
                 .collect(Collectors.joining("; "));
         return R.fail(ResultCode.VALIDATE_FAILED.getCode(), msg);
+    }
+
+    /** 上传文件超过容器限制 */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public R<Void> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException e) {
+        log.warn("上传文件超出限制: {}", e.getMessage());
+        return R.fail(ResultCode.VALIDATE_FAILED.getCode(), "上传文件大小超出限制");
     }
 
     /** 兜底异常 */

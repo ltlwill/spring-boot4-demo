@@ -14,6 +14,10 @@ spring:
     encoding:
       charset: UTF-8
       force: true
+    multipart:
+      # 容器级上限，业务级上限由 file.max-size 控制并返回友好提示
+      max-file-size: 100MB
+      max-request-size: 105MB
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: GMT+8
@@ -142,6 +146,20 @@ wecom:
   frontend-login-url: ${WECOM_FRONTEND_LOGIN_URL:}
   # redirect-uri: ${WECOM_REDIRECT_URI:http://127.0.0.1:18081/api/auth/wecom/callback}
   # frontend-login-url: ${WECOM_FRONTEND_LOGIN_URL:http://localhost:5174/login}
+
+# -------------------------------------------------------------------
+# 文件管理
+# base-path：本地磁盘存储根目录，库中仅保存相对路径（yyyy/MM/uuid.ext）；
+# sign-secret：预览链接 HMAC 签名密钥，未配置时启动随机生成（重启后旧链接失效），
+#              生产环境必须通过环境变量注入；
+# allowed-exts：允许上传的扩展名（小写，逗号分隔）。
+# -------------------------------------------------------------------
+file:
+  base-path: ${FILE_BASE_PATH:D:/data/adm-files}
+  max-size: 50MB
+  allowed-exts: ${FILE_ALLOWED_EXTS:jpg,jpeg,png,gif,webp,bmp,svg,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,html,htm,js,css,java,cmd,bat,json,yml,yaml,sh,zip,rar,7z,mp4,mp3,wav}
+  sign-secret: ${FILE_SIGN_SECRET:}
+  preview-expire-seconds: 600
 
 # -------------------------------------------------------------------
 # AI 助手

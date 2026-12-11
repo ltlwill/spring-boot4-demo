@@ -29,6 +29,8 @@ public class SaTokenConfig implements WebMvcConfigurer {
             "/auth/wecom/qr-config",
             "/auth/wecom/callback",
             "/auth/wecom/exchange",
+            // 文件签名预览：免登录，由签名与有效期保障安全
+            "/files/*/view",
             // Swagger / OpenAPI 文档相关
             "/swagger-ui.html",
             "/swagger-ui/**",

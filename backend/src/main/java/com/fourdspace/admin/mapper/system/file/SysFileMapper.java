@@ -1,0 +1,9 @@
+package com.fourdspace.admin.mapper.system.file;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.fourdspace.admin.entity.system.file.SysFile;
+import org.apache.ibatis.annotations.Mapper;
+
+@Mapper
+public interface SysFileMapper extends BaseMapper<SysFile> {
+}
