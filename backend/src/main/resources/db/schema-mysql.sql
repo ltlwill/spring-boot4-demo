@@ -38,6 +38,7 @@ ON DUPLICATE KEY UPDATE `nickname` = VALUES(`nickname`);
 CREATE TABLE IF NOT EXISTS `sys_role` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
     `role_name` VARCHAR(64) NOT NULL,
+    `role_name_en` VARCHAR(64) DEFAULT NULL COMMENT '角色英文名称，为空时回退中文名称',
     `role_code` VARCHAR(64) NOT NULL,
     `status` TINYINT NOT NULL DEFAULT 1,
     `sort_order` INT NOT NULL DEFAULT 0,
@@ -90,8 +91,8 @@ CREATE TABLE IF NOT EXISTS `sys_role_menu` (
     CONSTRAINT `fk_role_menu_menu` FOREIGN KEY (`menu_id`) REFERENCES `sys_menu` (`id`) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '角色菜单关联';
 
-INSERT INTO `sys_role` (`role_name`, `role_code`, `status`, `sort_order`, `remark`, `create_time`, `update_time`)
-SELECT '超级管理员', 'admin', 1, 0, '内置角色，不可修改或删除', NOW(), NOW()
+INSERT INTO `sys_role` (`role_name`, `role_name_en`, `role_code`, `status`, `sort_order`, `remark`, `create_time`, `update_time`)
+SELECT '超级管理员', 'Administrator', 'admin', 1, 0, '内置角色，不可修改或删除', NOW(), NOW()
 WHERE NOT EXISTS (SELECT 1 FROM `sys_role` WHERE `role_code` = 'admin' AND `deleted` = 0);
 
 INSERT INTO `sys_user_role` (`user_id`, `role_id`)

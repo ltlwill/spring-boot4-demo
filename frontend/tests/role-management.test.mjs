@@ -77,7 +77,7 @@ const preventEvent = () => ({ preventDefault() {} })
 
 // These policies are consumed by the forms, not a test-only model.
 const policy = await import('../src/utils/role-management.ts')
-const role = { id: 2, roleName: 'Editor', roleCode: 'editor', status: 1, sortOrder: 0, version: 7 }
+const role = { id: 2, roleName: 'Editor', roleNameEn: 'Editor role', roleCode: 'editor', status: 1, sortOrder: 0, version: 7 }
 const pageGrants = ['role:list', 'role:grant', 'user:list', 'user:assign-role']
 const userInfo = (permissions = pageGrants, roles = ['editor']) => ({ loginId: 5, tokenValue: 'test-only', permissions, roles })
 
@@ -257,13 +257,24 @@ for (const kind of ['role', 'user']) {
 
 test('new roles start enabled with zero sort order', () => {
   assert.equal(typeof policy.newRoleDraft, 'function', 'role draft behavior is implemented')
-  assert.deepEqual(policy.newRoleDraft(), { roleName: '', roleCode: '', status: 1, sortOrder: 0, remark: '' })
+  assert.deepEqual(policy.newRoleDraft(), { roleName: '', roleNameEn: '', roleCode: '', status: 1, sortOrder: 0, remark: '' })
+})
+
+test('editing a role fills missing English names and remarks with empty strings', () => {
+  assert.equal(typeof policy.roleDraftFrom, 'function')
+  assert.deepEqual(policy.roleDraftFrom(role), {
+    roleName: 'Editor', roleNameEn: 'Editor role', roleCode: 'editor', status: 1, sortOrder: 0, remark: '',
+  })
+  assert.deepEqual(
+    policy.roleDraftFrom({ ...role, roleNameEn: null, remark: undefined }),
+    { roleName: 'Editor', roleNameEn: '', roleCode: 'editor', status: 1, sortOrder: 0, remark: '' },
+  )
 })
 
 test('role validation rejects missing names, invalid codes and out-of-range fields', () => {
   assert.equal(typeof policy.validateRoleDraft, 'function')
   for (const [field, value] of [
-    ['roleName', '  '], ['roleName', 'n'.repeat(65)], ['roleCode', 'Admin'],
+    ['roleName', '  '], ['roleName', 'n'.repeat(65)], ['roleNameEn', 'n'.repeat(65)], ['roleCode', 'Admin'],
     ['roleCode', '1admin'], ['roleCode', 'a'.repeat(65)], ['roleCode', 'a b'],
     ['sortOrder', -1], ['sortOrder', 10000], ['sortOrder', 1.5], ['sortOrder', NaN],
     ['status', 2], ['remark', 'x'.repeat(256)],
@@ -274,11 +285,11 @@ test('role validation rejects missing names, invalid codes and out-of-range fiel
 test('edit payload preserves version and strips uneditable and server-only fields', () => {
   assert.equal(typeof policy.rolePayload, 'function')
   assert.deepEqual(policy.rolePayload({ ...role, roleName: ' Editor ', remark: ' note ', createTime: 'today' }, role), {
-    id: 2, version: 7, roleName: 'Editor', roleCode: 'editor', status: 1, sortOrder: 0, remark: 'note',
+    id: 2, version: 7, roleName: 'Editor', roleNameEn: 'Editor role', roleCode: 'editor', status: 1, sortOrder: 0, remark: 'note',
   })
   const admin = { ...role, id: 1, roleCode: 'admin' }
   assert.deepEqual(policy.rolePayload({ ...admin, roleCode: 'renamed', status: 0 }, admin), {
-    id: 1, version: 7, roleName: 'Editor', roleCode: 'admin', status: 1, sortOrder: 0, remark: '',
+    id: 1, version: 7, roleName: 'Editor', roleNameEn: 'Editor role', roleCode: 'admin', status: 1, sortOrder: 0, remark: '',
   })
 })
 
@@ -306,7 +317,7 @@ test('admin role assignment and built-in account removal are protected', () => {
 
 test('create payload never sends server identifiers or optimistic version', () => {
   assert.deepEqual(policy.rolePayload({ ...role, remark: ' note ' }), {
-    roleName: 'Editor', roleCode: 'editor', status: 1, sortOrder: 0, remark: 'note',
+    roleName: 'Editor', roleNameEn: 'Editor role', roleCode: 'editor', status: 1, sortOrder: 0, remark: 'note',
   })
 })
 
@@ -371,8 +382,8 @@ test('role search matches name and code case-insensitively and keeps order', () 
   assert.equal(typeof policy.filterRoles, 'function')
   const roles = [
     role,
-    { ...role, id: 3, roleName: '审计', roleCode: 'Audit' },
-    { ...role, id: 4, roleName: 'Guest', roleCode: 'guest' },
+    { ...role, id: 3, roleName: '审计', roleNameEn: '', roleCode: 'Audit' },
+    { ...role, id: 4, roleName: 'Guest', roleNameEn: 'Guest', roleCode: 'guest' },
   ]
   assert.deepEqual(policy.filterRoles(roles, '  e ').map(item => item.id), [2, 4])
   assert.deepEqual(policy.filterRoles(roles, 'AUD').map(item => item.id), [3])

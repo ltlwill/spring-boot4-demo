@@ -4,6 +4,7 @@ import type { PageQuery, PageResult } from './user'
 export interface SysRole {
   id: number
   roleName: string
+  roleNameEn?: string | null
   roleCode: string
   status: 0 | 1
   sortOrder: number
@@ -13,7 +14,9 @@ export interface SysRole {
   updateTime?: string
 }
 
-export type RoleDraft = Pick<SysRole, 'roleName' | 'roleCode' | 'status' | 'sortOrder' | 'remark'>
+export type RoleDraft = Pick<SysRole, 'roleName' | 'roleCode' | 'status' | 'sortOrder' | 'remark'> & {
+  roleNameEn: string
+}
 export type RoleUpdate = RoleDraft & Pick<SysRole, 'id' | 'version'>
 export interface RolePageQuery extends PageQuery {
   roleName?: string

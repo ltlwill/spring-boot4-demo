@@ -33,8 +33,9 @@ CREATE TABLE IF NOT EXISTS `sys_user`
 CREATE TABLE IF NOT EXISTS `sys_role`
 (
     `id`          BIGINT       NOT NULL AUTO_INCREMENT,
-    `role_name`   VARCHAR(64)  NOT NULL,
-    `role_code`   VARCHAR(64)  NOT NULL,
+    `role_name`    VARCHAR(64)  NOT NULL,
+    `role_name_en` VARCHAR(64)           DEFAULT NULL COMMENT '角色英文名称，为空时回退中文名称',
+    `role_code`    VARCHAR(64)  NOT NULL,
     `status`      TINYINT      NOT NULL DEFAULT 1,
     `sort_order`  INT          NOT NULL DEFAULT 0,
     `remark`      VARCHAR(255) NOT NULL DEFAULT '',

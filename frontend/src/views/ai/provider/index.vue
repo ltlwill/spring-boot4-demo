@@ -208,7 +208,7 @@ const columns = computed<DataTableColumns<AiProvider>>(() => {
   const actions: DataTableColumns<AiProvider>[number] = {
     title: t('aiProvider.actions'),
     key: 'actions',
-    width: 172,
+    width: 356,
     fixed: 'right',
     render: (row) => {
       const buttons = []
@@ -220,11 +220,9 @@ const columns = computed<DataTableColumns<AiProvider>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy,
-              title: t('aiProvider.models'),
-              'aria-label': t('aiProvider.models'),
               onClick: () => openModels(row),
             },
-            { icon: () => h(ListTree, { size: 14 }) },
+            { icon: () => h(ListTree, { size: 14 }), default: () => t('aiProvider.models') },
           ),
           h(
             NButton,
@@ -232,11 +230,9 @@ const columns = computed<DataTableColumns<AiProvider>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy,
-              title: t('aiProvider.edit'),
-              'aria-label': t('aiProvider.edit'),
               onClick: () => openEditor(row),
             },
-            { icon: () => h(Pencil, { size: 14 }) },
+            { icon: () => h(Pencil, { size: 14 }), default: () => t('common.edit') },
           ),
         )
       }
@@ -248,8 +244,6 @@ const columns = computed<DataTableColumns<AiProvider>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy || testingId.value !== null,
-              title: t('aiProvider.test'),
-              'aria-label': t('aiProvider.test'),
               onClick: () => { void testConnection(row) },
             },
             {
@@ -257,6 +251,7 @@ const columns = computed<DataTableColumns<AiProvider>>(() => {
                 testingId.value === row.id ? RefreshCw : PlugZap,
                 { size: 14, class: testingId.value === row.id ? 'animate-spin' : '' },
               ),
+              default: () => t('aiProvider.test'),
             },
           ),
         )
@@ -273,10 +268,8 @@ const columns = computed<DataTableColumns<AiProvider>>(() => {
                   size: 'tiny',
                   type: 'primary',
                   disabled: busy,
-                  title: t('aiProvider.delete'),
-                  'aria-label': t('aiProvider.delete'),
                 },
-                { icon: () => h(Trash2, { size: 14 }) },
+                { icon: () => h(Trash2, { size: 14 }), default: () => t('common.delete') },
               ),
               default: () => t('aiProvider.deleteConfirm', { name: row.providerName }),
             },
@@ -332,6 +325,14 @@ const columns = computed<DataTableColumns<AiProvider>>(() => {
   ]
 })
 
+const tableScrollX = computed(() =>
+  columns.value.reduce((sum, column) => {
+    if (typeof column.width === 'number') return sum + column.width
+    if (typeof column.minWidth === 'number') return sum + column.minWidth
+    return sum
+  }, 0),
+)
+
 const modelColumns = computed<DataTableColumns<AiModel>>(() => {
   const busy = modelsLoading.value || deletingModelId.value !== null || modelSubmitting.value
   return [
@@ -357,7 +358,7 @@ const modelColumns = computed<DataTableColumns<AiModel>>(() => {
     {
       title: t('aiProvider.actions'),
       key: 'actions',
-      width: 82,
+      width: 150,
       render: (row) => {
         if (!store.hasPermission('ai:provider:update')) return null
         return h('div', { class: 'flex items-center gap-1 whitespace-nowrap' }, [
@@ -367,11 +368,9 @@ const modelColumns = computed<DataTableColumns<AiModel>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy,
-              title: t('aiProvider.editModel'),
-              'aria-label': t('aiProvider.editModel'),
               onClick: () => openModelEditor(row),
             },
-            { icon: () => h(Pencil, { size: 14 }) },
+            { icon: () => h(Pencil, { size: 14 }), default: () => t('common.edit') },
           ),
           h(
             NPopconfirm,
@@ -383,10 +382,8 @@ const modelColumns = computed<DataTableColumns<AiModel>>(() => {
                   size: 'tiny',
                   type: 'primary',
                   disabled: busy,
-                  title: t('aiProvider.deleteModel'),
-                  'aria-label': t('aiProvider.deleteModel'),
                 },
-                { icon: () => h(Trash2, { size: 14 }) },
+                { icon: () => h(Trash2, { size: 14 }), default: () => t('common.delete') },
               ),
               default: () => t('aiProvider.modelDeleteConfirm', { name: row.displayName }),
             },
@@ -690,9 +687,10 @@ onMounted(() => {
             :options="filterEnabledOptions"
             class="w-full"
             size="small"
+            clearable
             :disabled="loading"
             :aria-label="t('aiProvider.status')"
-            @update:value="(value: string | number) => {
+            @update:value="(value: string | number | null) => {
               filters.enabled = value === 1 ? '1' : value === 0 ? '0' : ''
               search()
             }"
@@ -714,7 +712,7 @@ onMounted(() => {
         :data="tableData"
         :columns="columns"
         :loading="loading"
-        :scroll-x="1020"
+        :scroll-x="tableScrollX"
         :pagination="pagination"
         :row-key="(row: AiProvider) => row.id"
         @update:page="onPageChange"

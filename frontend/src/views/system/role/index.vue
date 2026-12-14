@@ -34,7 +34,8 @@ import type { SysRole } from '@/api/role'
 import { confirm } from '@/composables/confirm'
 import { usePageAccess } from '@/composables/usePageAccess'
 import { useMenuIcon } from '@/composables/useMenuIcon'
-import { canManageRole, newRoleDraft, rolePayload, validateRoleDraft } from '@/utils/role-management'
+import { canManageRole, newRoleDraft, roleDraftFrom, rolePayload, validateRoleDraft } from '@/utils/role-management'
+import { roleDisplayName } from '@/utils/role-display'
 import { t } from '@/i18n'
 import RolePermissionsDialog from './RolePermissionsDialog.vue'
 
@@ -107,9 +108,9 @@ const columns = computed<DataTableColumns<SysRole>>(() => {
     {
       title: t('role.name'),
       key: 'roleName',
-      width: 96,
+      width: 120,
       fixed: 'left',
-      render: (row) => h('span', { class: 'font-medium' }, row.roleName),
+      render: (row) => h('span', { class: 'break-words font-medium' }, roleDisplayName(row)),
     },
     {
       title: t('role.code'),
@@ -247,7 +248,7 @@ function openEditor(row?: SysRole): void {
   if (loading.value || (row && !canManageRole(row))) return
   if (!store.hasPermission(row ? 'role:update' : 'role:add')) return
   editing.value = row ? { ...row } : null
-  Object.assign(draft, row ? rolePayload(row) : newRoleDraft())
+  Object.assign(draft, row ? roleDraftFrom(row) : newRoleDraft())
   attempted.value = false
   dialogVisible.value = true
 }
@@ -284,7 +285,7 @@ async function deleteRole(row: SysRole): Promise<void> {
   if (!canManageRole(row) || deletingId.value !== null) return
   deletingId.value = row.id
   try {
-    const ok = await confirm(t('role.deleteConfirm', { name: row.roleName }), {
+    const ok = await confirm(t('role.deleteConfirm', { name: roleDisplayName(row) }), {
       title: t('role.delete'),
       confirmText: t('common.delete'),
     })
@@ -358,6 +359,7 @@ onMounted(() => {
             :value="filters.status"
             class="w-full"
             size="small"
+            clearable
             :options="statusOptions"
             :disabled="loading"
             :aria-label="t('user.status')"
@@ -404,13 +406,22 @@ onMounted(() => {
       @update:show="(value: boolean) => { if (!value) closeEditor() }"
     >
       <NForm label-placement="top" @submit.prevent="saveRole">
-        <NFormItem
-          :label="t('role.name')"
-          :validation-status="errors.roleName ? 'error' : undefined"
-          :feedback="feedback('roleName')"
-        >
-          <NInput v-model:value="draft.roleName" maxlength="64" clearable :placeholder="t('role.namePlaceholder')" :disabled="submitting" />
-        </NFormItem>
+        <div class="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+          <NFormItem
+            :label="t('role.name')"
+            :validation-status="errors.roleName ? 'error' : undefined"
+            :feedback="feedback('roleName')"
+          >
+            <NInput v-model:value="draft.roleName" maxlength="64" clearable :placeholder="t('role.namePlaceholder')" :disabled="submitting" />
+          </NFormItem>
+          <NFormItem
+            :label="t('role.nameEn')"
+            :validation-status="errors.roleNameEn ? 'error' : undefined"
+            :feedback="feedback('roleNameEn') || t('role.nameEnHint')"
+          >
+            <NInput v-model:value="draft.roleNameEn" maxlength="64" clearable :placeholder="t('role.nameEnPlaceholder')" :disabled="submitting" />
+          </NFormItem>
+        </div>
         <NFormItem
           :label="t('role.code')"
           :validation-status="errors.roleCode ? 'error' : undefined"

@@ -14,7 +14,7 @@ import {
 } from 'lucide-vue-next'
 import { NButton, NForm, NFormItem, NInput, NSkeleton, NSpin, NTabs, NTabPane } from 'naive-ui'
 import type { FormInst, FormRules } from 'naive-ui'
-import { t } from '@/i18n'
+import { i18n, t } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { logoSrc } from '@/utils/logo'
@@ -64,7 +64,7 @@ const rules = computed<FormRules>(() => ({
 }))
 
 const loading = ref(false)
-const mode = ref<LoginMode>('qr')
+const mode = ref<LoginMode>('password')
 const statusLoading = ref(true)
 const wecomEnabled = ref(false)
 const exchanging = ref(false)
@@ -211,7 +211,7 @@ async function renderQrCode(force = false): Promise<void> {
       redirect_uri: encodeURIComponent(config.redirectUri),
       state: config.state,
       href: '',
-      lang: 'zh',
+      lang: i18n.global.locale.value === 'en-US' ? 'en' : 'zh',
     })
     qrReady.value = true
   } catch (error) {
@@ -232,6 +232,13 @@ watch(mode, async (next) => {
   if (next === 'qr') {
     await nextTick()
     await renderQrCode()
+  }
+})
+
+watch(i18n.global.locale, async () => {
+  if (mode.value === 'qr') {
+    await nextTick()
+    await renderQrCode(true)
   }
 })
 
@@ -261,18 +268,13 @@ onMounted(async () => {
     } catch {
       await clearWeComQuery()
       if (wecomEnabled.value) {
+        mode.value = 'qr'
         await nextTick()
         await renderQrCode()
       }
     } finally {
       exchanging.value = false
     }
-    return
-  }
-
-  if (wecomEnabled.value) {
-    await nextTick()
-    await renderQrCode()
   }
 })
 </script>
@@ -350,6 +352,49 @@ onMounted(async () => {
           :class="{ 'login-tabs-solo': !wecomEnabled }"
           :pane-style="wecomEnabled ? { padding: '0', minHeight: '506px' } : { padding: '0' }"
         >
+          <NTabPane name="password" display-directive="show">
+            <template #tab>
+              <span class="flex items-center gap-2">
+                <KeyRound class="size-4" />
+                {{ t('login.passwordTab') }}
+              </span>
+            </template>
+            <div class="flex flex-col justify-start">
+              <NForm
+                ref="formRef"
+                class="login-form"
+                :model="form"
+                :rules="rules"
+                label-placement="top"
+                @submit.prevent="onSubmit"
+              >
+                <NFormItem :label="t('user.username')" path="username">
+                  <NInput
+                    v-model:value="form.username"
+                    clearable
+                    :placeholder="t('user.usernamePlaceholder')"
+                    autocomplete="username"
+                  />
+                </NFormItem>
+                <NFormItem :label="t('login.password')" path="password">
+                  <NInput
+                    v-model:value="form.password"
+                    type="password"
+                    clearable
+                    show-password-on="click"
+                    :placeholder="t('login.passwordPlaceholder')"
+                    autocomplete="current-password"
+                  />
+                </NFormItem>
+                <NButton type="primary" block size="large" :loading="loading" attr-type="submit">
+                  {{ loading ? t('login.submitting') : t('login.submit') }}
+                </NButton>
+              </NForm>
+
+              <p class="mt-6 text-center text-xs text-base-content/50">{{ t('login.demoAccount') }}</p>
+            </div>
+          </NTabPane>
+
           <NTabPane name="qr" display-directive="show">
             <template #tab>
               <span class="flex items-center gap-2">
@@ -393,49 +438,6 @@ onMounted(async () => {
                   {{ t('login.qrRefresh') }}
                 </NButton>
               </div>
-            </div>
-          </NTabPane>
-
-          <NTabPane name="password" display-directive="show">
-            <template #tab>
-              <span class="flex items-center gap-2">
-                <KeyRound class="size-4" />
-                {{ t('login.passwordTab') }}
-              </span>
-            </template>
-            <div class="flex flex-col justify-start">
-              <NForm
-                ref="formRef"
-                class="login-form"
-                :model="form"
-                :rules="rules"
-                label-placement="top"
-                @submit.prevent="onSubmit"
-              >
-                <NFormItem :label="t('user.username')" path="username">
-                  <NInput
-                    v-model:value="form.username"
-                    clearable
-                    :placeholder="t('user.usernamePlaceholder')"
-                    autocomplete="username"
-                  />
-                </NFormItem>
-                <NFormItem :label="t('login.password')" path="password">
-                  <NInput
-                    v-model:value="form.password"
-                    type="password"
-                    clearable
-                    show-password-on="click"
-                    :placeholder="t('login.passwordPlaceholder')"
-                    autocomplete="current-password"
-                  />
-                </NFormItem>
-                <NButton type="primary" block size="large" :loading="loading" attr-type="submit">
-                  {{ loading ? t('login.submitting') : t('login.submit') }}
-                </NButton>
-              </NForm>
-
-              <p class="mt-6 text-center text-xs text-base-content/50">{{ t('login.demoAccount') }}</p>
             </div>
           </NTabPane>
         </NTabs>

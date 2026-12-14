@@ -134,7 +134,7 @@ const columns = computed<DataTableColumns<SysMenu>>(() => {
     {
       title: t('user.actions'),
       key: 'actions',
-      width: 96,
+      width: 260,
       fixed: 'right',
       render: (row) => {
         const buttons = []
@@ -145,11 +145,9 @@ const columns = computed<DataTableColumns<SysMenu>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy,
-              title: t('menuPage.addChild'),
-              'aria-label': t('menuPage.addChild'),
               onClick: () => openCreate(row.id),
             },
-            { icon: () => h(Plus, { size: 14 }) },
+            { icon: () => h(Plus, { size: 14 }), default: () => t('menuPage.addChild') },
           ))
         }
         if (store.hasPermission('menu:update')) {
@@ -159,11 +157,9 @@ const columns = computed<DataTableColumns<SysMenu>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy,
-              title: t('menuPage.edit'),
-              'aria-label': t('menuPage.edit'),
               onClick: () => openEdit(row),
             },
-            { icon: () => h(Pencil, { size: 14 }) },
+            { icon: () => h(Pencil, { size: 14 }), default: () => t('common.edit') },
           ))
         }
         if (store.hasPermission('menu:delete') && row.builtin !== 1) {
@@ -174,8 +170,7 @@ const columns = computed<DataTableColumns<SysMenu>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy || blocked,
-              title: blocked ? t('menuPage.hasChildren') : t('menuPage.delete'),
-              'aria-label': t('menuPage.delete'),
+              title: blocked ? t('menuPage.hasChildren') : undefined,
               onClick: () => { void deleteMenu(row) },
             },
             {
@@ -183,6 +178,7 @@ const columns = computed<DataTableColumns<SysMenu>>(() => {
                 size: 14,
                 class: deletingId.value === row.id ? 'animate-spin' : '',
               }),
+              default: () => t('common.delete'),
             },
           ))
         }
@@ -191,6 +187,14 @@ const columns = computed<DataTableColumns<SysMenu>>(() => {
     },
   ]
 })
+
+const tableScrollX = computed(() =>
+  columns.value.reduce((sum, column) => {
+    if (typeof column.width === 'number') return sum + column.width
+    if (typeof column.minWidth === 'number') return sum + column.minWidth
+    return sum
+  }, 0),
+)
 
 async function loadData(force = true): Promise<void> {
   if (loading.value) return
@@ -221,6 +225,14 @@ function afterSaved(): void {
 
 function resetFilters(): void {
   Object.assign(filters, { keyword: '', menuType: '', status: '' })
+}
+
+function onMenuTypeFilterChange(value: number | string | null): void {
+  filters.menuType = value === 1 || value === 2 || value === 3 || value === 4 ? value : ''
+}
+
+function onStatusFilterChange(value: number | string | null): void {
+  filters.status = value === 1 ? 1 : value === 0 ? 0 : ''
 }
 
 function openCreate(parentId = 0): void {
@@ -292,22 +304,26 @@ onMounted(() => {
         </div>
         <div class="w-full sm:w-32">
           <NSelect
-            v-model:value="filters.menuType"
+            :value="filters.menuType"
             class="w-full"
             size="small"
+            clearable
             :options="typeOptions"
             :disabled="loading"
             :aria-label="t('menuPage.type')"
+            @update:value="onMenuTypeFilterChange"
           />
         </div>
         <div class="w-full sm:w-32">
           <NSelect
-            v-model:value="filters.status"
+            :value="filters.status"
             class="w-full"
             size="small"
+            clearable
             :options="statusOptions"
             :disabled="loading"
             :aria-label="t('menuPage.status')"
+            @update:value="onStatusFilterChange"
           />
         </div>
         <NButton type="primary" size="small" :disabled="loading" @click="resetFilters">
@@ -321,7 +337,7 @@ onMounted(() => {
         :data="data"
         :columns="columns"
         :loading="loading"
-        :scroll-x="900"
+        :scroll-x="tableScrollX"
         :row-key="(row: SysMenu) => row.id"
         default-expand-all
       >

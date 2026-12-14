@@ -53,7 +53,8 @@ export function menuPayload(draft: MenuDraft, original?: SysMenu): MenuPayload {
     menuName: draft.menuName.trim(),
     menuNameEn: draft.menuNameEn.trim(),
     i18nKey: draft.i18nKey.trim(),
-    menuType: draft.menuType,
+    // 保存前已通过 validateMenuDraft，菜单类型必然已选择
+    menuType: draft.menuType as MenuType,
     routePath: draft.routePath.trim(),
     permission: draft.permission.trim(),
     icon: draft.icon.trim(),
@@ -103,7 +104,8 @@ export function isBuiltinLockedField(menu: SysMenu | null, field: keyof MenuDraf
   return field === 'parentId' || field === 'menuType' || field === 'routePath' || field === 'permission'
 }
 
-export function parentAccepts(type: MenuType, parent: SysMenu | undefined): boolean {
+export function parentAccepts(type: MenuType | null, parent: SysMenu | undefined): boolean {
+  if (type === null) return false
   if (!parent) return type !== 3
   if (type === 3) return parent.menuType === 2
   if (type === 2 || type === 4) return parent.menuType === 1

@@ -15,7 +15,7 @@ CREATE TABLE sys_user (
 );
 CREATE TABLE sys_role (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    role_name VARCHAR(64) NOT NULL, role_code VARCHAR(64) NOT NULL,
+    role_name VARCHAR(64) NOT NULL, role_name_en VARCHAR(64), role_code VARCHAR(64) NOT NULL,
     status TINYINT NOT NULL DEFAULT 1, sort_order INT NOT NULL DEFAULT 0,
     remark VARCHAR(255), version INT NOT NULL DEFAULT 0,
     deleted BIGINT NOT NULL DEFAULT 0, create_time DATETIME, update_time DATETIME,
@@ -64,7 +64,7 @@ INSERT INTO sys_user (id, username, nickname, password) VALUES
 (2, 'reader', '只读用户', 'reader-pass'),
 (3, 'unassigned', '未分配', NULL),
 (4, 'operator', '授权操作员', NULL);
-INSERT INTO sys_role (id, role_name, role_code, status, sort_order) VALUES (1, '超级管理员', 'admin', 1, 0), (2, '只读角色', 'reader', 1, 10), (3, '授权操作员', 'operator', 1, 20), (4, '停用角色', 'disabled_role', 0, 30);
+INSERT INTO sys_role (id, role_name, role_name_en, role_code, status, sort_order) VALUES (1, '超级管理员', 'Administrator', 'admin', 1, 0), (2, '只读角色', 'Reader', 'reader', 1, 10), (3, '授权操作员', 'Grant Operator', 'operator', 1, 20), (4, '停用角色', 'Disabled Role', 'disabled_role', 0, 30);
 INSERT INTO sys_user_role (user_id, role_id) VALUES (1, 1), (2, 2), (4, 3);
 INSERT INTO sys_menu (id, parent_id, menu_name, i18n_key, menu_type, route_path, permission, icon, sort_order, visible, status, builtin)
 VALUES (1, 0, '首页', 'menu.dashboard', 2, 'dashboard', NULL, 'home', 0, 1, 1, 1),

@@ -136,7 +136,7 @@ const columns = computed<DataTableColumns<SysFile>>(() => {
   const actions: DataTableColumns<SysFile>[number] = {
     title: t('filePage.actions'),
     key: 'actions',
-    width: 150,
+    width: 340,
     fixed: 'right',
     render: (row) => {
       const itemBusy = deletingId.value === row.id || rowBusy.value === row.id
@@ -149,11 +149,9 @@ const columns = computed<DataTableColumns<SysFile>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy && !itemBusy,
-              title: t('filePage.preview'),
-              'aria-label': t('filePage.preview'),
               onClick: () => { void previewFile(row) },
             },
-            { icon: () => h(Eye, { size: 14 }) },
+            { icon: () => h(Eye, { size: 14 }), default: () => t('filePage.preview') },
           ),
         )
       }
@@ -165,11 +163,9 @@ const columns = computed<DataTableColumns<SysFile>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy && !itemBusy,
-              title: t('filePage.download'),
-              'aria-label': t('filePage.download'),
               onClick: () => { void downloadFile(row) },
             },
-            { icon: () => h(Download, { size: 14 }) },
+            { icon: () => h(Download, { size: 14 }), default: () => t('filePage.download') },
           ),
         )
       }
@@ -181,11 +177,9 @@ const columns = computed<DataTableColumns<SysFile>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy && !itemBusy,
-              title: t('filePage.rename'),
-              'aria-label': t('filePage.rename'),
               onClick: () => openRename(row),
             },
-            { icon: () => h(Pencil, { size: 14 }) },
+            { icon: () => h(Pencil, { size: 14 }), default: () => t('filePage.rename') },
           ),
         )
       }
@@ -201,14 +195,13 @@ const columns = computed<DataTableColumns<SysFile>>(() => {
                   size: 'tiny',
                   type: 'primary',
                   disabled: busy && !itemBusy,
-                  title: t('filePage.delete'),
-                  'aria-label': t('filePage.delete'),
                 },
                 {
                   icon: () => h(deletingId.value === row.id ? RefreshCw : Trash2, {
                     size: 14,
                     class: deletingId.value === row.id ? 'animate-spin' : '',
                   }),
+                  default: () => t('common.delete'),
                 },
               ),
               default: () => t('filePage.deleteConfirm', { name: row.originalName }),
@@ -274,6 +267,14 @@ const columns = computed<DataTableColumns<SysFile>>(() => {
     actions,
   ]
 })
+
+const tableScrollX = computed(() =>
+  columns.value.reduce((sum, column) => {
+    if (typeof column.width === 'number') return sum + column.width
+    if (typeof column.minWidth === 'number') return sum + column.minWidth
+    return sum
+  }, 0),
+)
 
 async function loadData(force = true): Promise<void> {
   if (loading.value) return
@@ -527,7 +528,7 @@ onMounted(() => {
         :data="tableData"
         :columns="columns"
         :loading="loading"
-        :scroll-x="940"
+        :scroll-x="tableScrollX"
         :pagination="pagination"
         :row-key="(row: SysFile) => row.id"
         :checked-row-keys="selectedIds"

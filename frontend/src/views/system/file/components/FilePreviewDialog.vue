@@ -198,13 +198,13 @@ function openWindow(): void {
 
     <template #footer>
       <div class="flex flex-wrap items-center justify-end gap-2">
-        <NButton v-if="isText && text && !textError" @click="copyText">
-          <template #icon><Copy :size="16" /></template>
-          {{ t('filePage.copyText') }}
-        </NButton>
         <NButton v-if="canDownload && file" @click="download">
           <template #icon><Download :size="16" /></template>
           {{ t('filePage.download') }}
+        </NButton>
+        <NButton v-if="isText && text && !textError" @click="copyText">
+          <template #icon><Copy :size="16" /></template>
+          {{ t('filePage.copyText') }}
         </NButton>
         <NButton :disabled="!url" @click="openWindow">
           <template #icon><ExternalLink :size="16" /></template>

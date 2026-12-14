@@ -2,12 +2,24 @@ import type { RoleDraft, RoleUpdate, SysRole } from '../api/role'
 import type { MessageKey } from '../i18n'
 
 export function newRoleDraft(): RoleDraft {
-  return { roleName: '', roleCode: '', status: 1, sortOrder: 0, remark: '' }
+  return { roleName: '', roleNameEn: '', roleCode: '', status: 1, sortOrder: 0, remark: '' }
+}
+
+export function roleDraftFrom(role: SysRole): RoleDraft {
+  return {
+    roleName: role.roleName,
+    roleNameEn: role.roleNameEn ?? '',
+    roleCode: role.roleCode,
+    status: role.status,
+    sortOrder: role.sortOrder,
+    remark: role.remark ?? '',
+  }
 }
 
 export function validateRoleDraft(draft: RoleDraft): Partial<Record<keyof RoleDraft, MessageKey>> {
   const errors: Partial<Record<keyof RoleDraft, MessageKey>> = {}
   if (!draft.roleName.trim() || draft.roleName.trim().length > 64) errors.roleName = 'role.nameInvalid'
+  if ((draft.roleNameEn ?? '').trim().length > 64) errors.roleNameEn = 'role.nameEnInvalid'
   if (!/^[a-z][a-z0-9:_-]{0,63}$/.test(draft.roleCode)) errors.roleCode = 'role.codeInvalid'
   if (draft.status !== 0 && draft.status !== 1) errors.status = 'role.statusInvalid'
   if (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 9999) errors.sortOrder = 'role.sortInvalid'
@@ -22,6 +34,7 @@ export function rolePayload(draft: RoleDraft, original?: SysRole): RoleDraft | R
   return {
     ...(original ? { id: original.id, version: original.version } : {}),
     roleName: draft.roleName.trim(),
+    roleNameEn: (draft.roleNameEn ?? '').trim(),
     roleCode: builtin ? 'admin' : draft.roleCode,
     status: builtin ? 1 : draft.status,
     sortOrder: draft.sortOrder,
@@ -71,7 +84,9 @@ export function filterRoles(roles: SysRole[], query: string): SysRole[] {
   const keyword = query.trim().toLowerCase()
   if (!keyword) return roles
   return roles.filter(role =>
-    role.roleName.toLowerCase().includes(keyword) || role.roleCode.toLowerCase().includes(keyword))
+    role.roleName.toLowerCase().includes(keyword)
+    || (role.roleNameEn ?? '').toLowerCase().includes(keyword)
+    || role.roleCode.toLowerCase().includes(keyword))
 }
 
 export function groupRolesForAssignment(roles: SysRole[], selected: number[]): RoleGroup[] {

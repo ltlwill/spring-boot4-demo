@@ -55,7 +55,10 @@ public class SysDictService {
             throw new BusinessException("分页或状态参数不正确");
         }
         return typeMapper.selectPage(new Page<>(current, size), Wrappers.<SysDictType>lambdaQuery()
-                .like(StrUtil.isNotBlank(name), SysDictType::getDictName, StrUtil.trim(name))
+                .and(StrUtil.isNotBlank(name), q -> q
+                        .like(SysDictType::getDictName, StrUtil.trim(name))
+                        .or()
+                        .like(SysDictType::getDictNameEn, StrUtil.trim(name)))
                 .like(StrUtil.isNotBlank(code), SysDictType::getDictCode, StrUtil.trim(code))
                 .eq(status != null, SysDictType::getStatus, status)
                 .orderByAsc(SysDictType::getSortOrder).orderByAsc(SysDictType::getId));

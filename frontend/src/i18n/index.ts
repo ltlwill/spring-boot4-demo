@@ -47,9 +47,12 @@ export function resetLocale(): void {
   setLocale(resolveLocale(null, navigator.language))
 }
 
-/** 运行期应用名统一取 VITE_APP_TITLE；未配置时回退到当前语言的应用名 */
+/** 运行期应用名按语言取配置；英文未单独配置时回退到英文词条，避免标签页标题露中文 */
 function appTitle(): string {
-  return import.meta.env?.VITE_APP_TITLE || t('common.appTitle')
+  const configured = i18n.global.locale.value === 'en-US'
+    ? import.meta.env?.VITE_APP_TITLE_EN
+    : import.meta.env?.VITE_APP_TITLE
+  return configured || t('common.appTitle')
 }
 
 export function pageTitle(titleKey?: MessageKey, title?: string, titleEn?: string): string {

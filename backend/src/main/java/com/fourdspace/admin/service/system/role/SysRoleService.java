@@ -41,7 +41,10 @@ public class SysRoleService {
             throw new BusinessException("分页或状态参数不正确");
         }
         return roleMapper.selectPage(new Page<>(current, size), Wrappers.<SysRole>lambdaQuery()
-                .like(StrUtil.isNotBlank(name), SysRole::getRoleName, StrUtil.trim(name))
+                .and(StrUtil.isNotBlank(name), q -> q
+                        .like(SysRole::getRoleName, StrUtil.trim(name))
+                        .or()
+                        .like(SysRole::getRoleNameEn, StrUtil.trim(name)))
                 .like(StrUtil.isNotBlank(code), SysRole::getRoleCode, StrUtil.trim(code))
                 .eq(status != null, SysRole::getStatus, status)
                 .orderByAsc(SysRole::getSortOrder).orderByAsc(SysRole::getId));
@@ -280,6 +283,7 @@ public class SysRoleService {
     private SysRole fromRequest(RoleRequest request) {
         SysRole role = new SysRole();
         role.setRoleName(request.roleName().trim());
+        role.setRoleNameEn(StrUtil.trimToEmpty(request.roleNameEn()));
         role.setRoleCode(request.roleCode());
         role.setStatus(request.status());
         role.setSortOrder(request.sortOrder());

@@ -11,6 +11,7 @@ public class SysRole {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String roleName;
+    private String roleNameEn;
     private String roleCode;
     private Integer status;
     private Integer sortOrder;

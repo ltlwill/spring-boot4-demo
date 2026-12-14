@@ -18,6 +18,7 @@ import {
 } from '@/utils/menu-management'
 import { menuDisplayName } from '@/utils/menu-display'
 import { canManageRole } from '@/utils/role-management'
+import { roleDisplayName } from '@/utils/role-display'
 import { t } from '@/i18n'
 
 const props = defineProps<{ role: SysRole | null }>()
@@ -211,7 +212,7 @@ watch(() => props.role, (role, _previous, onCleanup) => {
     <template #header>
       <h3 class="flex items-start gap-2 text-base font-semibold">
         <KeyRound class="mt-1 size-5 shrink-0" />
-        <span class="min-w-0 break-words">{{ t('role.grantFor', { name: role?.roleName ?? '' }) }}</span>
+        <span class="min-w-0 break-words">{{ t('role.grantFor', { name: role ? roleDisplayName(role) : '' }) }}</span>
       </h3>
     </template>
 
@@ -247,6 +248,7 @@ watch(() => props.role, (role, _previous, onCleanup) => {
             <NSelect
               :value="typeFilter"
               size="small"
+              clearable
               :options="typeOptions"
               :aria-label="t('role.grantType')"
               @update:value="onTypeFilterChange"

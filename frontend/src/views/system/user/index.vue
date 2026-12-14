@@ -501,6 +501,7 @@ onMounted(() => {
             :value="filters.status"
             class="w-full"
             size="small"
+            clearable
             :options="statusOptions"
             :disabled="loading"
             :aria-label="t('user.status')"

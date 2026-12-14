@@ -45,7 +45,7 @@ test('page titles and interpolated messages follow the current language', () => 
   assert.equal(pageTitle('menu.users'), 'User Management - XXXX Admin')
   assert.equal(t('user.deleteConfirm', { username: 'alice' }), 'Delete user “alice”?')
   setLocale('zh-CN')
-  assert.equal(pageTitle('menu.users'), '用户管理 - XXXX管理后台')
+  assert.equal(pageTitle('menu.users'), '用户管理 - XXXX工作台')
   assert.equal(t('user.total', { total: 12 }), '共 12 条')
 })
 

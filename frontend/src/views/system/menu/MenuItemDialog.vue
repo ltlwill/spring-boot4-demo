@@ -90,7 +90,7 @@ function toTreeOptions(options: MenuOption[]): TreeSelectOption[] {
 
 const parentOptions = computed<TreeSelectOption[]>(() => [
   { key: 0, value: 0, label: t('menuPage.root'), disabled: draft.menuType === 3 },
-  ...toTreeOptions(buildParentOptions(props.tree, original.value?.id ?? null, menuLabel, draft.menuType)),
+  ...toTreeOptions(buildParentOptions(props.tree, original.value?.id ?? null, menuLabel, draft.menuType ?? 1)),
 ])
 
 function locked(field: keyof MenuDraft): boolean {
@@ -161,11 +161,12 @@ watch(() => props.target, (target) => {
 }, { flush: 'post' })
 
 /** 只在用户手动改类型时调用；回显草稿不会触发，避免清空已回显的路由 */
-function changeType(type: MenuType): void {
+function changeType(type: MenuType | null): void {
   if (builtin.value || type === draft.menuType) return
   draft.menuType = type
   draft.routePath = ''
   if (type === 1) draft.permission = ''
+  if (type === null) return
   const parent = draft.parentId ? findMenu(props.tree, draft.parentId) : undefined
   if (!parentAccepts(type, parent)) draft.parentId = 0
 }
@@ -192,11 +193,13 @@ function changeType(type: MenuType): void {
         :feedback="feedback('parentId', draft.parentId ? undefined : t('menuPage.rootHint'))"
       >
         <NTreeSelect
-          v-model:value="draft.parentId"
+          :value="draft.parentId || null"
           class="w-full"
           :options="parentOptions"
+          clearable
           :disabled="submitting || locked('parentId')"
           :placeholder="t('menuPage.parentPlaceholder')"
+          @update:value="(value: number | null) => { draft.parentId = value ?? 0 }"
         />
       </NFormItem>
 
@@ -209,6 +212,7 @@ function changeType(type: MenuType): void {
           <NSelect
             :value="draft.menuType"
             :options="typeOptions"
+            clearable
             :disabled="submitting || locked('menuType')"
             @update:value="changeType"
           />

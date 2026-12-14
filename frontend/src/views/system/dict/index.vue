@@ -47,7 +47,7 @@ import { useMenuIcon } from '@/composables/useMenuIcon'
 import { useDictStore } from '@/stores/dict'
 import DictSelect from '@/components/DictSelect.vue'
 import DictTag from '@/components/DictTag.vue'
-import { t } from '@/i18n'
+import { t, i18n } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 import {
   dictItemDraftFrom,
@@ -56,6 +56,7 @@ import {
   dictTypePayload,
   newDictItemDraft,
   newDictTypeDraft,
+  resolveDictLabel,
   validateDictItemDraft,
   validateDictTypeDraft,
 } from '@/utils/dict'
@@ -129,6 +130,20 @@ function formatTime(value?: string): string {
   return value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-'
 }
 
+function typeDisplayName(type: SysDictType): string {
+  return resolveDictLabel(
+    { label: type.dictName, labelEn: type.dictNameEn, value: type.dictCode },
+    i18n.global.locale.value,
+  )
+}
+
+function itemDisplayLabel(item: SysDictItem): string {
+  return resolveDictLabel(
+    { label: item.itemLabel, labelEn: item.itemLabelEn, value: item.itemValue },
+    i18n.global.locale.value,
+  )
+}
+
 function typeFeedback(field: keyof DictTypeForm): string {
   const error = errors.value[field]
   return error ? t(error) : ''
@@ -144,7 +159,7 @@ const columns = computed<DataTableColumns<SysDictType>>(() => {
   const actions: DataTableColumns<SysDictType>[number] = {
     title: t('dict.actions'),
     key: 'actions',
-    width: 100,
+    width: 220,
     fixed: 'right',
     render: (row) => {
       const buttons = []
@@ -156,11 +171,9 @@ const columns = computed<DataTableColumns<SysDictType>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy,
-              title: t('dict.items'),
-              'aria-label': t('dict.items'),
               onClick: () => openItems(row),
             },
-            { icon: () => h(ListTree, { size: 14 }) },
+            { icon: () => h(ListTree, { size: 14 }), default: () => t('dict.items') },
           ),
           h(
             NButton,
@@ -168,11 +181,9 @@ const columns = computed<DataTableColumns<SysDictType>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy,
-              title: t('dict.edit'),
-              'aria-label': t('dict.edit'),
               onClick: () => openEditor(row),
             },
-            { icon: () => h(Pencil, { size: 14 }) },
+            { icon: () => h(Pencil, { size: 14 }), default: () => t('common.edit') },
           ),
         )
       }
@@ -188,17 +199,16 @@ const columns = computed<DataTableColumns<SysDictType>>(() => {
                   size: 'tiny',
                   type: 'primary',
                   disabled: busy,
-                  title: t('dict.delete'),
-                  'aria-label': t('dict.delete'),
                 },
                 {
                   icon: () => h(deletingId.value === row.id ? RefreshCw : Trash2, {
                     size: 14,
                     class: deletingId.value === row.id ? 'animate-spin' : '',
                   }),
+                  default: () => t('common.delete'),
                 },
               ),
-              default: () => t('dict.deleteConfirm', { name: row.dictName }),
+              default: () => t('dict.deleteConfirm', { name: typeDisplayName(row) }),
             },
           ),
         )
@@ -212,12 +222,7 @@ const columns = computed<DataTableColumns<SysDictType>>(() => {
       key: 'dictName',
       width: 180,
       fixed: 'left',
-      render: (row) => h('div', { class: 'flex min-w-0 flex-col gap-0.5' }, [
-        h('span', { class: 'break-words font-medium' }, row.dictName),
-        row.dictNameEn
-          ? h('span', { class: 'break-words text-xs opacity-50' }, row.dictNameEn)
-          : null,
-      ]),
+      render: (row) => h('span', { class: 'break-words font-medium' }, typeDisplayName(row)),
     },
     {
       title: t('dict.code'),
@@ -241,6 +246,14 @@ const columns = computed<DataTableColumns<SysDictType>>(() => {
     actions,
   ]
 })
+
+const tableScrollX = computed(() =>
+  columns.value.reduce((sum, column) => {
+    if (typeof column.width === 'number') return sum + column.width
+    if (typeof column.minWidth === 'number') return sum + column.minWidth
+    return sum
+  }, 0),
+)
 
 const itemColumns = computed<DataTableColumns<SysDictItem>>(() => {
   const busy = deletingItemId.value !== null || itemSubmitting.value
@@ -279,7 +292,7 @@ const itemColumns = computed<DataTableColumns<SysDictItem>>(() => {
     {
       title: t('dict.actions'),
       key: 'actions',
-      width: 72,
+      width: 150,
       render: (row) => {
         if (!store.hasPermission('dict:update')) return null
         return h('div', { class: 'flex items-center gap-1 whitespace-nowrap' }, [
@@ -289,11 +302,9 @@ const itemColumns = computed<DataTableColumns<SysDictItem>>(() => {
               size: 'tiny',
               type: 'primary',
               disabled: busy,
-              title: t('dict.editItem'),
-              'aria-label': t('dict.editItem'),
               onClick: () => openItemEditor(row),
             },
-            { icon: () => h(Pencil, { size: 14 }) },
+            { icon: () => h(Pencil, { size: 14 }), default: () => t('common.edit') },
           ),
           h(
             NPopconfirm,
@@ -305,12 +316,10 @@ const itemColumns = computed<DataTableColumns<SysDictItem>>(() => {
                   size: 'tiny',
                   type: 'primary',
                   disabled: busy,
-                  title: t('dict.deleteItem'),
-                  'aria-label': t('dict.deleteItem'),
                 },
-                { icon: () => h(Trash2, { size: 14 }) },
+                { icon: () => h(Trash2, { size: 14 }), default: () => t('common.delete') },
               ),
-              default: () => t('dict.itemDeleteConfirm', { label: row.itemLabel }),
+              default: () => t('dict.itemDeleteConfirm', { label: itemDisplayLabel(row) }),
             },
           ),
         ])
@@ -605,7 +614,7 @@ onMounted(() => {
         :data="tableData"
         :columns="columns"
         :loading="loading"
-        :scroll-x="820"
+        :scroll-x="tableScrollX"
         :pagination="pagination"
         :row-key="(row: SysDictType) => row.id"
         @update:page="onPageChange"
@@ -628,7 +637,7 @@ onMounted(() => {
       <NDrawerContent :native-scrollbar="false" closable>
         <template #header>
           <div class="flex min-w-0 flex-col gap-0.5">
-            <span class="truncate text-base font-semibold">{{ drawerType?.dictName }}</span>
+            <span class="truncate text-base font-semibold">{{ drawerType ? typeDisplayName(drawerType) : '' }}</span>
             <code class="truncate text-xs opacity-60">{{ drawerType?.dictCode }}</code>
           </div>
         </template>
@@ -864,9 +873,11 @@ onMounted(() => {
             :feedback="itemFeedback('tagType')"
           >
             <NSelect
-              v-model:value="itemDraft.tagType"
+              :value="itemDraft.tagType"
               :options="tagTypeOptions"
+              clearable
               :disabled="itemSubmitting"
+              @update:value="(value: string | number | null) => { itemDraft.tagType = value == null ? '' : String(value) }"
             />
           </NFormItem>
           <NFormItem

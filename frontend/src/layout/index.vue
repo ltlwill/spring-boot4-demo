@@ -10,6 +10,8 @@ import {
   CircleX,
   ListX,
   LogOut,
+  Maximize,
+  Minimize,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -21,6 +23,7 @@ import {
 } from 'lucide-vue-next'
 import { NDropdown } from 'naive-ui'
 import type { DropdownOption } from 'naive-ui'
+import screenfull from 'screenfull'
 import { logoSrc } from '@/utils/logo'
 import { menuIconMap } from '@/utils/menu-icons'
 import { menuDisplayName } from '@/utils/menu-display'
@@ -162,6 +165,65 @@ const avatarMenuOptions = computed<DropdownOption[]>(() => [
 const settingsVisible = ref(false)
 const profileVisible = ref(false)
 
+const fullscreenEnabled = screenfull.isEnabled
+const isFullscreen = ref(screenfull.isFullscreen)
+
+interface KeyboardLockApi {
+  lock?: (keys?: string[]) => Promise<void>
+  unlock?: () => void
+}
+
+const OVERLAY_SELECTOR =
+  '.n-modal, .n-drawer, .n-popover, .n-dropdown-menu, .n-base-select-menu, .n-date-panel'
+
+function keyboardLockApi(): KeyboardLockApi | null {
+  return (navigator as Navigator & { keyboard?: KeyboardLockApi }).keyboard ?? null
+}
+
+// Chromium 默认把 Esc 留给“退出全屏”，页面无法用 preventDefault 拦截；
+// Keyboard Lock 让 Esc 改由页面接收，才能实现“有弹窗时先关弹窗”
+function syncKeyboardLock(): void {
+  const api = keyboardLockApi()
+  if (!api) {
+    return
+  }
+  if (isFullscreen.value) {
+    void api.lock?.(['Escape'])?.catch(() => undefined)
+  } else {
+    api.unlock?.()
+  }
+}
+
+function onFullscreenChange(): void {
+  isFullscreen.value = screenfull.isFullscreen
+  syncKeyboardLock()
+}
+
+function hasVisibleOverlay(): boolean {
+  if (tabMenu.value) {
+    return true
+  }
+  return Array.from(document.querySelectorAll(OVERLAY_SELECTOR)).some(
+    (element) => element.getClientRects().length > 0,
+  )
+}
+
+function onFullscreenKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || !isFullscreen.value) {
+    return
+  }
+  if (hasVisibleOverlay()) {
+    return
+  }
+  void screenfull.exit()
+}
+
+function toggleFullscreen(): void {
+  if (screenfull.isEnabled) {
+    void screenfull.toggle()
+  }
+}
+
 function onAvatarSelect(key: string): void {
   if (key === 'profile') {
     profileVisible.value = true
@@ -280,15 +342,25 @@ function hideTabMenu(): void {
 onMounted(() => {
   document.addEventListener('click', hideTabMenu)
   document.addEventListener('keydown', onTabMenuKeydown)
+  document.addEventListener('keydown', onFullscreenKeydown, true)
   window.addEventListener('scroll', hideTabMenu, true)
   window.addEventListener('resize', hideTabMenu)
+  if (screenfull.isEnabled) {
+    screenfull.on('change', onFullscreenChange)
+    syncKeyboardLock()
+  }
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', hideTabMenu)
   document.removeEventListener('keydown', onTabMenuKeydown)
+  document.removeEventListener('keydown', onFullscreenKeydown, true)
   window.removeEventListener('scroll', hideTabMenu, true)
   window.removeEventListener('resize', hideTabMenu)
+  if (screenfull.isEnabled) {
+    screenfull.off('change', onFullscreenChange)
+  }
+  keyboardLockApi()?.unlock?.()
 })
 
 function onTabMenuKeydown(event: KeyboardEvent): void {
@@ -455,6 +527,16 @@ async function onLogout(): Promise<void> {
           >
             <Sun v-if="appStore.isDark" class="size-5" />
             <Moon v-else class="size-5" />
+          </button>
+          <button
+            v-if="fullscreenEnabled"
+            class="btn btn-square btn-ghost btn-sm"
+            :class="headerActionClass"
+            :aria-label="isFullscreen ? t('layout.exitFullscreen') : t('layout.fullscreen')"
+            @click="toggleFullscreen"
+          >
+            <Minimize v-if="isFullscreen" class="size-5" />
+            <Maximize v-else class="size-5" />
           </button>
           <button
             class="btn btn-square btn-ghost btn-sm"

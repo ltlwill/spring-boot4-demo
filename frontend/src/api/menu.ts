@@ -26,7 +26,7 @@ export interface MenuDraft {
   menuName: string
   menuNameEn: string
   i18nKey: string
-  menuType: MenuType
+  menuType: MenuType | null
   routePath: string
   permission: string
   icon: string

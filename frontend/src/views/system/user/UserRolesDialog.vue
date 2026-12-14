@@ -9,6 +9,7 @@ import type { SysUser } from '@/api/user'
 import { usePageAccess } from '@/composables/usePageAccess'
 import { canToggleRole, filterRoles, groupRolesForAssignment, isAdminAssignmentLocked, roleSelectionError } from '@/utils/role-management'
 import type { RoleGroup, RoleGroupKey } from '@/utils/role-management'
+import { roleDisplayName } from '@/utils/role-display'
 import { t } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 
@@ -152,8 +153,8 @@ watch(() => props.user, (user, _previous, onCleanup) => {
                   :disabled="!canToggleRole(role, original, user?.id ?? 0, store.roles)"
                   class="min-w-0 flex-1"
                 >
-                  <span class="flex min-w-0 items-baseline gap-2" :title="`${role.roleName} (${role.roleCode})`">
-                    <span class="truncate text-sm font-medium">{{ role.roleName }}</span>
+                  <span class="flex min-w-0 items-baseline gap-2" :title="`${roleDisplayName(role)} (${role.roleCode})`">
+                    <span class="truncate text-sm font-medium">{{ roleDisplayName(role) }}</span>
                     <code class="truncate text-xs opacity-50">{{ role.roleCode }}</code>
                   </span>
                 </NCheckbox>
