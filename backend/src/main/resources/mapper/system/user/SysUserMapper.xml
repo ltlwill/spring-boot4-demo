@@ -42,7 +42,7 @@
     </select>
 
     <select id="lockById" resultType="com.fourdspace.admin.entity.system.user.SysUser">
-        SELECT id, username, nickname, status, version FROM sys_user
+        SELECT id, username, nickname, password, status, version FROM sys_user
         WHERE id = #{id} AND deleted = 0 FOR UPDATE
     </select>
 </mapper>

@@ -2,10 +2,13 @@ package com.fourdspace.admin.controller.auth;
 
 import cn.dev33.satoken.stp.SaTokenInfo;
 import cn.dev33.satoken.stp.StpUtil;
+import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 import cn.hutool.core.util.StrUtil;
 import com.fourdspace.admin.common.api.R;
 import com.fourdspace.admin.common.exception.BusinessException;
+import com.fourdspace.admin.config.AuthProperties;
 import com.fourdspace.admin.config.WeComProperties;
+import com.fourdspace.admin.dto.auth.ChangePasswordRequest;
 import com.fourdspace.admin.dto.auth.LoginRequest;
 import com.fourdspace.admin.entity.system.user.SysUser;
 import com.fourdspace.admin.service.system.menu.SysMenuService;
@@ -20,6 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -29,6 +33,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -45,6 +50,7 @@ public class AuthController {
 
     private final WeComAuthService weComAuthService;
     private final WeComProperties weComProperties;
+    private final AuthProperties authProperties;
     private final SysMenuService menuService;
     private final SysUserService userService;
 
@@ -52,7 +58,14 @@ public class AuthController {
     @PostMapping("/login")
     public R<Map<String, Object>> login(@Valid @RequestBody LoginRequest request) {
         SysUser user = userService.authenticate(request.getUsername(), request.getPassword());
-        StpUtil.login(user.getId());
+        if (Boolean.TRUE.equals(request.getRememberMe())) {
+            long rememberMeSeconds = authProperties.autoLoginSeconds();
+            StpUtil.login(user.getId(), new SaLoginParameter()
+                    .setTimeout(rememberMeSeconds)
+                    .setActiveTimeout(rememberMeSeconds));
+        } else {
+            StpUtil.login(user.getId());
+        }
 
         SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
         Map<String, Object> data = new HashMap<>(4);
@@ -61,6 +74,29 @@ public class AuthController {
         data.put("loginId", StpUtil.getLoginId());
         log.info("用户登录成功: {}", request.getUsername());
         return R.ok("登录成功", data);
+    }
+
+    @Operation(summary = "当前登录用户修改密码", description = "校验当前密码后设置新密码，保留当前会话并注销该账号在其他设备的会话")
+    @PutMapping("/password")
+    public R<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        long userId = StpUtil.getLoginIdAsLong();
+        userService.changePassword(userId, request.oldPassword(), request.newPassword());
+        logoutOtherSessions(userId);
+        return R.ok("密码修改成功", null);
+    }
+
+    private void logoutOtherSessions(long userId) {
+        String currentToken = StpUtil.getTokenValue();
+        try {
+            List<String> tokens = StpUtil.getTokenValueListByLoginId(userId);
+            for (String token : tokens) {
+                if (!token.equals(currentToken)) {
+                    StpUtil.logoutByTokenValue(token);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("修改密码后清理其他会话失败: userId={}", userId, e);
+        }
     }
 
     @Operation(summary = "登出", description = "注销当前登录会话")
@@ -82,10 +118,19 @@ public class AuthController {
         data.put("gender", current == null ? null : current.getGender());
         data.put("phone", current == null ? null : current.getPhone());
         data.put("email", current == null ? null : current.getEmail());
+        data.put("hasPassword", current != null && StrUtil.isNotBlank(current.getPassword()));
         data.put("tokenValue", StpUtil.getTokenValue());
         data.put("roles", StpUtil.getRoleList());
         data.put("permissions", StpUtil.getPermissionList());
         data.put("menus", menuService.userMenus(StpUtil.getLoginIdAsLong()));
+        return R.ok(data);
+    }
+
+    @Operation(summary = "登录页配置")
+    @GetMapping("/login-config")
+    public R<Map<String, Object>> loginConfig() {
+        Map<String, Object> data = new HashMap<>(1);
+        data.put("autoLoginDays", authProperties.getAutoLoginDays());
         return R.ok(data);
     }
 

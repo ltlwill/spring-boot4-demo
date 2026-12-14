@@ -12,17 +12,19 @@ import {
   Smartphone,
   Sparkles,
 } from 'lucide-vue-next'
-import { NButton, NForm, NFormItem, NInput, NSkeleton, NSpin, NTabs, NTabPane } from 'naive-ui'
+import { NButton, NCheckbox, NForm, NFormItem, NInput, NSkeleton, NSpin, NTabs, NTabPane } from 'naive-ui'
 import type { FormInst, FormRules } from 'naive-ui'
 import { i18n, t } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { logoSrc } from '@/utils/logo'
+import { getLastUsername, setLastUsername } from '@/utils/auth'
 import { firstMenuPath, hasMenuRoute } from '@/utils/menu-management'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
 import {
   exchangeWeComTicketApi,
+  getLoginConfigApi,
   getWeComQrConfigApi,
   getWeComStatusApi,
 } from '@/api/auth'
@@ -47,7 +49,14 @@ interface LoginForm {
   password: string
 }
 
-const form = reactive<LoginForm>({ username: 'admin', password: '123456' })
+const lastUsername = getLastUsername()
+const rememberMe = ref(false)
+const autoLoginDays = ref(30)
+const form = reactive<LoginForm>({
+  username: lastUsername || 'admin',
+  password: lastUsername ? '' : '123456',
+})
+
 const formRef = ref<FormInst | null>(null)
 
 const rules = computed<FormRules>(() => ({
@@ -87,7 +96,8 @@ const onSubmit = async (): Promise<void> => {
   }
   loading.value = true
   try {
-    await userStore.login({ ...form })
+    await userStore.login({ ...form, rememberMe: rememberMe.value })
+    setLastUsername(form.username)
     await userStore.fetchInfo()
     toast.success(t('login.success'))
     await router.replace(resolveRedirect())
@@ -115,6 +125,17 @@ async function clearWeComQuery(): Promise<void> {
   delete query.wecomTicket
   delete query.wecomError
   await router.replace({ path: route.path, query })
+}
+
+async function loadLoginConfig(): Promise<void> {
+  try {
+    const config = await getLoginConfigApi()
+    if (config.autoLoginDays > 0) {
+      autoLoginDays.value = config.autoLoginDays
+    }
+  } catch {
+    // 配置加载失败时沿用默认天数
+  }
 }
 
 async function loadWeComStatus(): Promise<void> {
@@ -251,7 +272,7 @@ onMounted(async () => {
     await clearWeComQuery()
   }
 
-  await loadWeComStatus()
+  await Promise.all([loadWeComStatus(), loadLoginConfig()])
 
   if (!wecomEnabled.value) {
     mode.value = 'password'
@@ -386,6 +407,11 @@ onMounted(async () => {
                     autocomplete="current-password"
                   />
                 </NFormItem>
+                <div class="mt-1 mb-5 flex items-center">
+                  <NCheckbox v-model:checked="rememberMe" :disabled="loading">
+                    {{ t('login.autoLogin', { days: autoLoginDays }) }}
+                  </NCheckbox>
+                </div>
                 <NButton type="primary" block size="large" :loading="loading" attr-type="submit">
                   {{ loading ? t('login.submitting') : t('login.submit') }}
                 </NButton>

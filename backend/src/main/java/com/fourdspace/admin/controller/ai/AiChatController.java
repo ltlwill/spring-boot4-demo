@@ -6,6 +6,7 @@ import com.fourdspace.admin.common.api.R;
 import com.fourdspace.admin.dto.ai.ChatRequest;
 import com.fourdspace.admin.dto.ai.ConversationVO;
 import com.fourdspace.admin.dto.ai.RenameConversationRequest;
+import com.fourdspace.admin.dto.ai.UpdateConversationModelRequest;
 import com.fourdspace.admin.entity.ai.AiMessage;
 import com.fourdspace.admin.service.ai.AiChatService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -60,6 +61,14 @@ public class AiChatController {
     @PutMapping("/conversations/{id}/title")
     public R<Boolean> renameConversation(@PathVariable long id, @Valid @RequestBody RenameConversationRequest request) {
         return R.ok(chatService.renameConversation(id, request.title()));
+    }
+
+    @Operation(summary = "更新会话所选模型")
+    @SaCheckPermission("ai:chat")
+    @PutMapping("/conversations/{id}/model")
+    public R<Boolean> updateConversationModel(@PathVariable long id,
+                                              @Valid @RequestBody UpdateConversationModelRequest request) {
+        return R.ok(chatService.updateConversationModel(id, request.modelId()));
     }
 
     @Operation(summary = "删除会话")

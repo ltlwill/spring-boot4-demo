@@ -4,6 +4,7 @@ import type { SysMenu } from './menu'
 export interface LoginParams {
   username: string
   password: string
+  rememberMe: boolean
 }
 
 export interface LoginResult {
@@ -19,14 +20,24 @@ export interface UserInfo {
   gender?: number | null
   phone?: string | null
   email?: string | null
+  hasPassword?: boolean
   tokenValue: string
   roles: string[]
   permissions: string[]
   menus: SysMenu[]
 }
 
+export interface ChangePasswordParams {
+  oldPassword: string
+  newPassword: string
+}
+
 export interface WeComStatus {
   enabled: boolean
+}
+
+export interface LoginConfig {
+  autoLoginDays: number
 }
 
 export interface WeComQrConfig {
@@ -48,8 +59,16 @@ export function getUserInfoApi(): Promise<UserInfo> {
   return http.post<UserInfo>('/auth/info')
 }
 
+export function changePasswordApi(data: ChangePasswordParams): Promise<void> {
+  return http.put<void>('/auth/password', data)
+}
+
 export function getWeComStatusApi(): Promise<WeComStatus> {
   return http.get<WeComStatus>('/auth/wecom/status')
+}
+
+export function getLoginConfigApi(): Promise<LoginConfig> {
+  return http.get<LoginConfig>('/auth/login-config')
 }
 
 export function exchangeWeComTicketApi(ticket: string): Promise<LoginResult> {

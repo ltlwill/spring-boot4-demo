@@ -26,4 +26,7 @@ public class LoginRequest implements Serializable {
     @Schema(description = "密码", example = "123456")
     @NotBlank(message = "密码不能为空")
     private String password;
+
+    @Schema(description = "是否自动登录", example = "false")
+    private Boolean rememberMe;
 }

@@ -258,6 +258,40 @@ public class SysUserService {
         return true;
     }
 
+    /**
+     * 当前登录用户自助修改密码；尚未设置本地密码的账号（如企业微信自动创建）可跳过旧密码校验。
+     *
+     * @param userId      用户 ID
+     * @param oldPassword 当前密码
+     * @param newPassword 新密码
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void changePassword(long userId, String oldPassword, String newPassword) {
+        SysUser existing = userMapper.lockById(userId);
+        if (existing == null) {
+            throw new BusinessException("用户不存在或已删除");
+        }
+        String stored = existing.getPassword();
+        if (StrUtil.isNotBlank(stored)) {
+            if (StrUtil.isBlank(oldPassword)) {
+                throw new BusinessException("请输入当前密码");
+            }
+            if (!verifyPassword(oldPassword, stored)) {
+                throw new BusinessException("当前密码不正确");
+            }
+            if (verifyPassword(newPassword, stored)) {
+                throw new BusinessException("新密码不能与当前密码相同");
+            }
+        }
+        SysUser changed = new SysUser();
+        changed.setId(userId);
+        changed.setPassword(BCrypt.hashpw(newPassword));
+        changed.setVersion(existing.getVersion());
+        if (userMapper.updateById(changed) <= 0) {
+            throw new BusinessException("数据已变更，请刷新后重试");
+        }
+    }
+
     /** 写前查重，给前端稳定的「手机号已存在」提示；并发场景仍由唯一索引兜底 */
     private void ensurePhoneAvailable(String phone, Long excludeId) {
         String normalized = StrUtil.trimToNull(phone);

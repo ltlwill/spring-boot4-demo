@@ -138,6 +138,9 @@ export const listAiMessagesApi = (conversationId: number): Promise<AiChatMessage
 export const renameAiConversationApi = (conversationId: number, title: string): Promise<boolean> =>
   http.put(`/ai/conversations/${conversationId}/title`, { title })
 
+export const updateAiConversationModelApi = (conversationId: number, modelId: number): Promise<boolean> =>
+  http.put(`/ai/conversations/${conversationId}/model`, { modelId })
+
 export const deleteAiConversationApi = (conversationId: number): Promise<boolean> =>
   http.delete(`/ai/conversations/${conversationId}`)
 

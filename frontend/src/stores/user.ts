@@ -14,6 +14,7 @@ export const useUserStore = defineStore('user', () => {
   const gender = ref<number | null>(null)
   const phone = ref('')
   const email = ref('')
+  const hasPassword = ref(false)
   const displayName = computed(() => nickname.value.trim() || username.value.trim())
   const roles = ref<string[]>([])
   const permissions = ref<string[]>([])
@@ -31,22 +32,23 @@ export const useUserStore = defineStore('user', () => {
     gender.value = null
     phone.value = ''
     email.value = ''
+    hasPassword.value = false
     roles.value = []
     permissions.value = []
     menus.value = []
     useDictStore().reset()
   }
 
-  function applyLogin(res: LoginResult): void {
+  function applyLogin(res: LoginResult, persistent = true): void {
     invalidateInfo()
-    setToken(res.tokenName, res.tokenValue)
+    setToken(res.tokenName, res.tokenValue, persistent)
     tokenValue.value = res.tokenValue
     loginId.value = res.loginId
   }
 
   async function login(params: LoginParams): Promise<void> {
     const res = await loginApi(params)
-    applyLogin(res)
+    applyLogin(res, params.rememberMe)
   }
 
   async function fetchInfo(): Promise<void> {
@@ -62,6 +64,7 @@ export const useUserStore = defineStore('user', () => {
         gender.value = res.gender ?? null
         phone.value = res.phone ?? ''
         email.value = res.email ?? ''
+        hasPassword.value = res.hasPassword ?? false
         roles.value = res.roles ?? []
         permissions.value = res.permissions ?? []
         // 菜单树每次导航都会被 auth/info 重新拉取；内容未变时保留原引用，避免侧边栏整树重建重放入场动画
@@ -110,6 +113,7 @@ export const useUserStore = defineStore('user', () => {
     gender,
     phone,
     email,
+    hasPassword,
     displayName,
     roles,
     permissions,

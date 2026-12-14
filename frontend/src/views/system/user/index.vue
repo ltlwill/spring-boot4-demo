@@ -37,7 +37,7 @@ import { useDict } from '@/composables/useDict'
 import { canDeleteUser, passwordError, passwordStrengthError, userStatusPayload } from '@/utils/role-management'
 import DictTag from '@/components/DictTag.vue'
 import UserRolesDialog from './UserRolesDialog.vue'
-import PasswordStrengthMeter from './PasswordStrengthMeter.vue'
+import PasswordStrengthMeter from '@/components/PasswordStrengthMeter.vue'
 
 const { store, ensureAccess } = usePageAccess('user:list')
 const pageIcon = useMenuIcon()

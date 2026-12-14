@@ -284,7 +284,7 @@ const columns = computed<DataTableColumns<SysJob>>(() => {
       width: 192,
       render: (row) => {
         const meta = runStatusMeta(row.lastRunStatus)
-        return h('div', { class: 'flex flex-col gap-1' }, [
+        return h('div', { class: 'flex flex-col items-start gap-1' }, [
           h('span', { class: 'text-xs' }, formatTime(row.lastRunTime)),
           h(NTag, { size: 'small', type: meta.type }, { default: () => meta.text }),
         ])

@@ -24,6 +24,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
     private static final String[] WHITE_LIST = {
             "/auth/login",
             "/auth/logout",
+            "/auth/login-config",
             // 企业微信扫码登录：状态查询、二维码参数、回调、一次性凭证换取令牌
             "/auth/wecom/status",
             "/auth/wecom/qr-config",

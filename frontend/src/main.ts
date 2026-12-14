@@ -6,7 +6,10 @@ import App from './App.vue'
 import router from './router'
 import { i18n } from './i18n'
 import { setupDirectives } from './directives/permission'
+import { clearLegacyCredential } from './utils/auth'
 import './style.css'
+
+clearLegacyCredential()
 
 const app = createApp(App)
 

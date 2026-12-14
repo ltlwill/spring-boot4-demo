@@ -279,6 +279,49 @@ class AiModuleTest {
     }
 
     @Test
+    void conversationModelCanBeUpdatedAndStaleModelsAreRejected() throws Exception {
+        assertCode(request("POST", "/ai/providers", admin, provider("mock", "Mock AI", "sk-test-1234")), 200);
+        long providerId = firstRecord("mock").getLong("id");
+        assertCode(request("POST", "/ai/providers/" + providerId + "/models", admin,
+                model("mock-chat", "Mock Chat")), 200);
+        assertCode(request("POST", "/ai/providers/" + providerId + "/models", admin,
+                model("mock-chat-2", "Mock Chat 2")), 200);
+        long model1 = modelId(providerId, "mock-chat");
+        long model2 = modelId(providerId, "mock-chat-2");
+        long conversationId = createConversation(model1);
+
+        Map<String, Object> update = new HashMap<>();
+        update.put("modelId", model2);
+        assertCode(request("PUT", "/ai/conversations/" + conversationId + "/model", admin, update), 200);
+        assertThat(request("GET", "/ai/conversations", admin, null).getJSONArray("data")
+                .getJSONObject(0).getLong("modelId")).isEqualTo(model2);
+
+        assertThat(request("PUT", "/ai/conversations/" + conversationId + "/model", reader, update)
+                .getInt("code")).isEqualTo(403);
+        assertThat(request("PUT", "/ai/conversations/99999/model", admin, update).getInt("code"))
+                .isNotEqualTo(200);
+
+        Map<String, Object> disabledModel = model("mock-chat-2", "Mock Chat 2");
+        disabledModel.put("id", model2);
+        disabledModel.put("enabled", 0);
+        assertCode(request("PUT", "/ai/providers/" + providerId + "/models", admin, disabledModel), 200);
+        assertThat(request("PUT", "/ai/conversations/" + conversationId + "/model", admin, update)
+                .getInt("code")).isNotEqualTo(200);
+        // 模型停用后会话仍保留原记录，由前端感知不可用后回退
+        assertThat(request("GET", "/ai/conversations", admin, null).getJSONArray("data")
+                .getJSONObject(0).getLong("modelId")).isEqualTo(model2);
+
+        Map<String, Object> missing = new HashMap<>();
+        missing.put("modelId", 99999);
+        assertThat(request("PUT", "/ai/conversations/" + conversationId + "/model", admin, missing)
+                .getInt("code")).isNotEqualTo(200);
+        Map<String, Object> invalid = new HashMap<>();
+        invalid.put("modelId", -1);
+        assertThat(request("PUT", "/ai/conversations/" + conversationId + "/model", admin, invalid)
+                .getInt("code")).isNotEqualTo(200);
+    }
+
+    @Test
     void permissionsAreEnforced() throws Exception {
         assertCode(request("GET", "/ai/conversations", null, null), 401);
         assertThat(request("GET", "/ai/conversations", reader, null).getInt("code")).isEqualTo(403);
@@ -299,6 +342,34 @@ class AiModuleTest {
         JSONObject page = request("GET", "/ai/providers/page?providerCode=" + code, admin, null).getJSONObject("data");
         assertThat(page.getJSONArray("records")).isNotEmpty();
         return page.getJSONArray("records").getJSONObject(0);
+    }
+
+    private long modelId(long providerId, String modelCode) throws Exception {
+        JSONArray models = request("GET", "/ai/providers/" + providerId + "/models", admin, null)
+                .getJSONArray("data");
+        for (int i = 0; i < models.size(); i++) {
+            if (modelCode.equals(models.getJSONObject(i).getStr("modelCode"))) {
+                return models.getJSONObject(i).getLong("id");
+            }
+        }
+        throw new AssertionError("model not found: " + modelCode);
+    }
+
+    private long createConversation(long modelId) throws Exception {
+        Map<String, Object> chat = new HashMap<>();
+        chat.put("modelId", modelId);
+        chat.put("content", "你好");
+        HttpRequest streamRequest = HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + port + "/api/ai/chat/stream"))
+                .header("Content-Type", "application/json")
+                .header(StpUtil.getTokenName(), admin)
+                .timeout(Duration.ofSeconds(20))
+                .POST(HttpRequest.BodyPublishers.ofString(JSONUtil.toJsonStr(chat)))
+                .build();
+        HttpResponse<String> response = client.send(streamRequest, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        List<SseFrame> frames = parseSse(response.body());
+        return JSONUtil.parseObj(frames.get(frames.size() - 1).data()).getLong("conversationId");
     }
 
     private Map<String, Object> provider(String code, String name, String apiKey) {

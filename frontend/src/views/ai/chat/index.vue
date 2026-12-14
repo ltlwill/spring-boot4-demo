@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import {
@@ -24,6 +24,7 @@ import {
   listAiConversationsApi,
   listAiMessagesApi,
   renameAiConversationApi,
+  updateAiConversationModelApi,
 } from '@/api/ai'
 import type { AiAvailableProvider, AiChatMessage, AiConversation } from '@/api/ai'
 import { useUserStore } from '@/stores/user'
@@ -37,6 +38,7 @@ import {
 } from '@/utils/composer-height'
 import { captureScroll, restoredScrollTop } from '@/utils/scroll-anchor'
 import type { ScrollSnapshot } from '@/utils/scroll-anchor'
+import { pickDefaultModelId, parseStoredModelId, resolveConversationModelId } from '@/utils/ai-model-selection'
 import { formatSeconds } from '@/utils/latency'
 import { t } from '@/i18n'
 import MarkdownView from '@/components/MarkdownView.vue'
@@ -148,36 +150,59 @@ function modelCodeOf(modelId: number | null): string | null {
   return null
 }
 
-function applySelectedModel(): void {
-  const ids = allModelIds()
-  if (!ids.length) {
-    selectedModelId.value = null
-    return
-  }
-  let saved: number | null = null
+function readLastModelId(): number | null {
   try {
-    const stored = Number(localStorage.getItem(MODEL_STORAGE_KEY))
-    saved = Number.isFinite(stored) && stored > 0 ? stored : null
+    return parseStoredModelId(localStorage.getItem(MODEL_STORAGE_KEY))
   } catch {
-    saved = null
+    return null
   }
-  selectedModelId.value = saved !== null && ids.includes(saved) ? saved : ids[0]
 }
 
-watch(selectedModelId, (value) => {
-  if (value === null) return
+function persistLastModelId(modelId: number): void {
   try {
-    localStorage.setItem(MODEL_STORAGE_KEY, String(value))
+    localStorage.setItem(MODEL_STORAGE_KEY, String(modelId))
   } catch {
     // 浏览器禁用存储时仅影响下次默认模型。
   }
-})
+}
+
+function applyDefaultModel(): void {
+  selectedModelId.value = pickDefaultModelId(allModelIds(), readLastModelId())
+}
+
+function restoreConversationModel(conversation: AiConversation | undefined): void {
+  if (!conversation) return
+  const result = resolveConversationModelId(conversation.modelId, allModelIds(), readLastModelId())
+  selectedModelId.value = result.modelId
+  if (!result.stale || result.modelId === null) return
+  // 会话记录的模型已被删除或停用：回退到可用模型，并顺手修复会话记录
+  const previous = conversation.modelId
+  conversation.modelId = result.modelId
+  void updateAiConversationModelApi(conversation.id, result.modelId).catch(() => {
+    if (conversation.modelId === result.modelId) conversation.modelId = previous
+  })
+}
+
+function onModelChange(value: number | null): void {
+  selectedModelId.value = value
+  if (value === null) return
+  persistLastModelId(value)
+  const conversationId = currentConversationId.value
+  if (conversationId === null) return
+  const conversation = conversations.value.find((item) => item.id === conversationId)
+  if (!conversation || conversation.modelId === value) return
+  const previous = conversation.modelId
+  conversation.modelId = value
+  void updateAiConversationModelApi(conversationId, value).catch(() => {
+    if (conversation.modelId === value) conversation.modelId = previous
+  })
+}
 
 async function loadAvailability(): Promise<void> {
   availabilityLoading.value = true
   try {
     providers.value = await availableProvidersApi()
-    applySelectedModel()
+    applyDefaultModel()
   } catch {
     // 请求拦截器已提示
   } finally {
@@ -261,6 +286,7 @@ function newChat(): void {
   currentConversationId.value = null
   messages.value = []
   historyVisible.value = false
+  applyDefaultModel()
   resetComposer()
 }
 
@@ -278,6 +304,7 @@ async function selectConversation(id: number): Promise<void> {
   }
   historyVisible.value = false
   currentConversationId.value = id
+  restoreConversationModel(conversations.value.find((item) => item.id === id))
   const token = ++messageRequest
   messagesLoading.value = true
   try {
@@ -817,7 +844,7 @@ onBeforeUnmount(() => {
             <div class="flex items-center justify-between gap-2 px-2 pb-2">
               <div class="w-40 min-w-0 sm:w-48">
                 <NSelect
-                  v-model:value="selectedModelId"
+                  :value="selectedModelId"
                   size="small"
                   :options="modelGroups"
                   :render-label="renderModelLabel"
@@ -827,6 +854,7 @@ onBeforeUnmount(() => {
                   :clearable="false"
                   :consistent-menu-width="false"
                   :aria-label="t('aiChat.modelPlaceholder')"
+                  @update:value="onModelChange"
                 />
               </div>
               <NButton

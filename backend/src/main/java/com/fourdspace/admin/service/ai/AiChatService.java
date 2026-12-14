@@ -98,6 +98,8 @@ public class AiChatService {
                                 String baseUrl, String apiKey, String modelCode,
                                 List<AiUpstreamClient.ChatTurn> messages) {}
 
+    private record AvailableModel(AiModel model, AiProvider provider) {}
+
     /* ------------------------------------------------------------------
      * 会话管理
      * ------------------------------------------------------------------ */
@@ -121,6 +123,15 @@ public class AiChatService {
                 .eq(AiMessage::getConversationId, conversationId)
                 .orderByAsc(AiMessage::getId)
                 .last("LIMIT " + MAX_MESSAGES));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public boolean updateConversationModel(long conversationId, long modelId) {
+        requireOwnConversation(conversationId, StpUtil.getLoginIdAsLong());
+        requireAvailableModel(modelId);
+        return conversationMapper.update(null, Wrappers.<AiConversation>lambdaUpdate()
+                .eq(AiConversation::getId, conversationId)
+                .set(AiConversation::getModelId, modelId)) > 0;
     }
 
     /** 重命名自己的会话；自动标题只在新建会话时生成，重命名后不会被后续消息覆盖 */
@@ -279,14 +290,9 @@ public class AiChatService {
         long userId = StpUtil.getLoginIdAsLong();
         String content = request.content().trim();
         if (content.isEmpty()) throw new BusinessException("消息内容不能为空");
-        AiModel model = modelMapper.selectById(request.modelId());
-        if (model == null || !Objects.equals(model.getEnabled(), 1)) {
-            throw new BusinessException("模型不存在或已停用");
-        }
-        AiProvider provider = providerMapper.selectById(model.getProviderId());
-        if (provider == null || !Objects.equals(provider.getEnabled(), 1)) {
-            throw new BusinessException("模型供应商不存在或已停用");
-        }
+        AvailableModel available = requireAvailableModel(request.modelId());
+        AiModel model = available.model();
+        AiProvider provider = available.provider();
         String apiKey = null;
         if (StrUtil.isNotBlank(provider.getApiKeyCipher())) {
             apiKey = keyCipher.decrypt(provider.getApiKeyCipher());
@@ -352,6 +358,18 @@ public class AiChatService {
                 .eq(AiConversation::getId, chat.conversationId())
                 .set(AiConversation::getLastMessageTime, LocalDateTime.now()));
         return message;
+    }
+
+    private AvailableModel requireAvailableModel(long modelId) {
+        AiModel model = modelMapper.selectById(modelId);
+        if (model == null || !Objects.equals(model.getEnabled(), 1)) {
+            throw new BusinessException("模型不存在或已停用");
+        }
+        AiProvider provider = providerMapper.selectById(model.getProviderId());
+        if (provider == null || !Objects.equals(provider.getEnabled(), 1)) {
+            throw new BusinessException("模型供应商不存在或已停用");
+        }
+        return new AvailableModel(model, provider);
     }
 
     private AiConversation requireOwnConversation(long conversationId, long userId) {
