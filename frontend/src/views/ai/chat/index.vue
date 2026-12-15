@@ -40,6 +40,7 @@ import { captureScroll, restoredScrollTop } from '@/utils/scroll-anchor'
 import type { ScrollSnapshot } from '@/utils/scroll-anchor'
 import { pickDefaultModelId, parseStoredModelId, resolveConversationModelId } from '@/utils/ai-model-selection'
 import { formatSeconds } from '@/utils/latency'
+import { STORAGE_KEYS } from '@/utils/storage'
 import { t } from '@/i18n'
 import MarkdownView from '@/components/MarkdownView.vue'
 import ProviderLogo from '@/components/ProviderLogo.vue'
@@ -55,9 +56,6 @@ interface ChatItem {
   latencyMs?: number | null
   error?: string
 }
-
-const MODEL_STORAGE_KEY = 'ai-selected-model'
-const HEIGHT_STORAGE_KEY = 'ai-composer-height'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -152,7 +150,7 @@ function modelCodeOf(modelId: number | null): string | null {
 
 function readLastModelId(): number | null {
   try {
-    return parseStoredModelId(localStorage.getItem(MODEL_STORAGE_KEY))
+    return parseStoredModelId(localStorage.getItem(STORAGE_KEYS.aiSelectedModel))
   } catch {
     return null
   }
@@ -160,7 +158,7 @@ function readLastModelId(): number | null {
 
 function persistLastModelId(modelId: number): void {
   try {
-    localStorage.setItem(MODEL_STORAGE_KEY, String(modelId))
+    localStorage.setItem(STORAGE_KEYS.aiSelectedModel, String(modelId))
   } catch {
     // 浏览器禁用存储时仅影响下次默认模型。
   }
@@ -538,7 +536,7 @@ function applyComposerHeight(): void {
 function persistComposerHeight(): void {
   if (composerHeight.value === null) return
   try {
-    localStorage.setItem(HEIGHT_STORAGE_KEY, String(Math.round(composerHeight.value)))
+    localStorage.setItem(STORAGE_KEYS.aiComposerHeight, String(Math.round(composerHeight.value)))
   } catch {
     // 浏览器禁用存储时仅本次会话生效。
   }
@@ -546,7 +544,7 @@ function persistComposerHeight(): void {
 
 function readStoredHeight(): number | null {
   try {
-    const stored = Number(localStorage.getItem(HEIGHT_STORAGE_KEY))
+    const stored = Number(localStorage.getItem(STORAGE_KEYS.aiComposerHeight))
     if (!Number.isFinite(stored) || stored <= 0) return null
     return clampComposerHeight(stored, viewportHeight.value)
   } catch {
@@ -557,7 +555,7 @@ function readStoredHeight(): number | null {
 function resetComposerHeight(): void {
   composerHeight.value = null
   try {
-    localStorage.removeItem(HEIGHT_STORAGE_KEY)
+    localStorage.removeItem(STORAGE_KEYS.aiComposerHeight)
   } catch {
     // 存储不可用不影响本次重置。
   }

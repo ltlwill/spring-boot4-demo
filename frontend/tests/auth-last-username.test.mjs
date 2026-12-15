@@ -13,6 +13,8 @@ const { getLastUsername, setLastUsername } = await import('../src/utils/auth.ts'
 test('remembers the username without surrounding whitespace', () => {
   setLastUsername('  test3  ')
   assert.equal(getLastUsername(), 'test3')
+  assert.equal(storage.get('adm:last-username'), 'test3')
+  assert.equal(storage.has('app-last-username'), false)
 })
 
 test('ignores a blank username', () => {

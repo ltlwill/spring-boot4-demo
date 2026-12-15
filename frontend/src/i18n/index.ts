@@ -3,6 +3,7 @@ import zhCN from './locales/zh-CN.ts'
 import enUS from './locales/en-US.ts'
 import { resolveLocale } from './preferences.ts'
 import type { Locale } from './preferences.ts'
+import { STORAGE_KEYS } from '../utils/storage.ts'
 
 export type { Locale } from './preferences.ts'
 type Messages = typeof zhCN
@@ -10,10 +11,9 @@ export type MessageKey = {
   [Namespace in keyof Messages]: `${Namespace}.${keyof Messages[Namespace] & string}`
 }[keyof Messages]
 
-const STORAGE_KEY = 'app-locale'
 let savedLocale: string | null = null
 try {
-  savedLocale = localStorage.getItem(STORAGE_KEY)
+  savedLocale = localStorage.getItem(STORAGE_KEYS.locale)
 } catch {
   // 浏览器禁用存储时仍允许在当前页面切换语言。
 }
@@ -36,7 +36,7 @@ export function hasMessage(key: string): boolean {
 export function setLocale(locale: Locale): void {
   i18n.global.locale.value = locale
   try {
-    localStorage.setItem(STORAGE_KEY, locale)
+    localStorage.setItem(STORAGE_KEYS.locale, locale)
   } catch {
     // 存储不可用不影响本次切换。
   }

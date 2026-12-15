@@ -21,7 +21,6 @@ const {
   setToken,
   clearToken,
   hasToken,
-  clearLegacyCredential,
   getAutoLoginPreference,
   setAutoLoginPreference,
 } = await import('../src/utils/auth.ts')
@@ -31,11 +30,12 @@ function reset() {
   session.clear()
 }
 
-test('persists the token in localStorage for automatic login', () => {
+test('persists the token in localStorage under the adm namespace for automatic login', () => {
   reset()
   setToken('satoken', 'auto-token', true)
-  assert.equal(local.get('app_token_value'), 'auto-token')
-  assert.equal(session.has('app_token_value'), false)
+  assert.equal(local.get('adm:token-value'), 'auto-token')
+  assert.equal(local.get('adm:token-name'), 'satoken')
+  assert.equal(session.has('adm:token-value'), false)
   assert.equal(getTokenValue(), 'auto-token')
   assert.equal(getTokenName(), 'satoken')
   assert.equal(hasToken(), true)
@@ -44,8 +44,9 @@ test('persists the token in localStorage for automatic login', () => {
 test('keeps the token in sessionStorage when automatic login is off', () => {
   reset()
   setToken('satoken', 'session-token', false)
-  assert.equal(local.has('app_token_value'), false)
-  assert.equal(session.get('app_token_value'), 'session-token')
+  assert.equal(local.has('adm:token-value'), false)
+  assert.equal(session.get('adm:token-value'), 'session-token')
+  assert.equal(session.get('adm:token-name'), 'satoken')
   assert.equal(getTokenValue(), 'session-token')
   assert.equal(getTokenName(), 'satoken')
 })
@@ -54,24 +55,26 @@ test('clears tokens from both storages', () => {
   reset()
   setToken('satoken', 'auto-token', true)
   clearToken()
-  assert.equal(local.has('app_token_value'), false)
-  assert.equal(session.has('app_token_value'), false)
+  assert.equal(local.has('adm:token-value'), false)
+  assert.equal(session.has('adm:token-value'), false)
+  assert.equal(getTokenValue(), '')
+  assert.equal(hasToken(), false)
+})
+
+test('ignores legacy unprefixed token keys', () => {
+  reset()
+  local.set('app_token_name', 'satoken')
+  local.set('app_token_value', 'legacy-token')
+  assert.equal(getTokenName(), 'satoken')
   assert.equal(getTokenValue(), '')
   assert.equal(hasToken(), false)
 })
 
 test('falls back to the default token name when only the value is stored', () => {
   reset()
-  session.set('app_token_value', 'legacy-token')
+  session.set('adm:token-value', 'legacy-token')
   assert.equal(getTokenName(), 'satoken')
   assert.equal(getTokenValue(), 'legacy-token')
-})
-
-test('removes the legacy plaintext password', () => {
-  reset()
-  local.set('app-remembered-password', 'secret')
-  clearLegacyCredential()
-  assert.equal(local.has('app-remembered-password'), false)
 })
 
 test('defaults the automatic login preference to off', () => {
@@ -82,7 +85,7 @@ test('defaults the automatic login preference to off', () => {
 test('keeps the automatic login preference after logout clears tokens', () => {
   reset()
   setAutoLoginPreference(true)
-  assert.equal(local.get('app-auto-login'), '1')
+  assert.equal(local.get('adm:auto-login'), '1')
   setToken('satoken', 'auto-token', true)
   clearToken()
   assert.equal(getTokenValue(), '')
@@ -93,6 +96,6 @@ test('clears the automatic login preference when unchecked', () => {
   reset()
   setAutoLoginPreference(true)
   setAutoLoginPreference(false)
-  assert.equal(local.has('app-auto-login'), false)
+  assert.equal(local.has('adm:auto-login'), false)
   assert.equal(getAutoLoginPreference(), false)
 })

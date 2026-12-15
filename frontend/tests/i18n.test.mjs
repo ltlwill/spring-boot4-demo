@@ -34,8 +34,9 @@ test('invalid saved choices and unsupported browser languages fall back safely',
 test('switching language updates translations and persists the choice', () => {
   setLocale('en-US')
   assert.equal(t('common.cancel'), 'Cancel')
-  assert.equal(values.get('app-locale'), 'en-US')
-  assert.equal(resolveLocale(values.get('app-locale'), 'zh-CN'), 'en-US')
+  assert.equal(values.get('adm:locale'), 'en-US')
+  assert.equal(resolveLocale(values.get('adm:locale'), 'zh-CN'), 'en-US')
+  assert.equal(values.has('app-locale'), false)
   setLocale('zh-CN')
   assert.equal(t('common.cancel'), '取消')
 })
