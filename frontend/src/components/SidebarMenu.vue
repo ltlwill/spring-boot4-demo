@@ -7,7 +7,7 @@ import { NMenu } from 'naive-ui'
 import type { MenuOption } from 'naive-ui'
 import { buildSidebarOptions, expandedKeysForPath } from '@/utils/sidebar-menu'
 import type { SidebarNode, SidebarOption } from '@/utils/sidebar-menu'
-import { sidebarMenuOverrides } from '@/theme/sidebar'
+import { sidebarMenuOverrides, sidebarMenuStyleVars } from '@/theme/sidebar'
 import type { SidebarVariant } from '@/theme/sidebar'
 import { DEFAULT_ACCENT } from '@/theme'
 
@@ -24,6 +24,7 @@ const router = useRouter()
 const options = computed(() => buildSidebarOptions(props.nodes) as unknown as MenuOption[])
 const selectedKey = computed(() => route.path)
 const overrides = computed(() => sidebarMenuOverrides(props.variant, props.accent))
+const menuStyle = computed(() => sidebarMenuStyleVars(props.variant, props.accent))
 
 const expandedKeys = ref<string[]>(expandedKeysForPath(props.nodes, route.path))
 
@@ -47,7 +48,7 @@ function renderIcon(option: MenuOption) {
 </script>
 
 <template>
-  <div class="sidebar-menu p-2" :style="{ '--sidebar-active-bg': overrides.itemColorActive }">
+  <div class="sidebar-menu p-2" :style="menuStyle">
     <NMenu
       v-model:expanded-keys="expandedKeys"
       :options="options"

@@ -15,8 +15,20 @@
   margin-bottom: 0;
 }
 
-.app-sidebar .n-menu .n-menu-item-content--child-active {
+.app-sidebar .n-menu .n-menu-item-content--child-active::before {
   background-color: var(--sidebar-active-bg);
+}
+
+.app-sidebar .n-menu .n-menu-item-content--selected::after {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--sidebar-active-indicator, transparent);
+  pointer-events: none;
 }
 
 html,
