@@ -18,7 +18,7 @@ import { i18n, t } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { logoSrc } from '@/utils/logo'
-import { getLastUsername, setLastUsername } from '@/utils/auth'
+import { getAutoLoginPreference, getLastUsername, setAutoLoginPreference, setLastUsername } from '@/utils/auth'
 import { firstMenuPath, hasMenuRoute } from '@/utils/menu-management'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
@@ -50,7 +50,7 @@ interface LoginForm {
 }
 
 const lastUsername = getLastUsername()
-const rememberMe = ref(false)
+const rememberMe = ref(getAutoLoginPreference())
 const autoLoginDays = ref(30)
 const form = reactive<LoginForm>({
   username: lastUsername || 'admin',
@@ -98,6 +98,7 @@ const onSubmit = async (): Promise<void> => {
   try {
     await userStore.login({ ...form, rememberMe: rememberMe.value })
     setLastUsername(form.username)
+    setAutoLoginPreference(rememberMe.value)
     await userStore.fetchInfo()
     toast.success(t('login.success'))
     await router.replace(resolveRedirect())

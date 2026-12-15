@@ -1,6 +1,7 @@
 const TOKEN_NAME_KEY = 'app_token_name'
 const TOKEN_VALUE_KEY = 'app_token_value'
 const LAST_USERNAME_KEY = 'app-last-username'
+const AUTO_LOGIN_KEY = 'app-auto-login'
 const LEGACY_PASSWORD_KEY = 'app-remembered-password'
 const DEFAULT_TOKEN_NAME = 'satoken'
 
@@ -53,4 +54,16 @@ export function getLastUsername(): string {
 export function setLastUsername(username: string): void {
   const value = username.trim()
   if (value) localStorage.setItem(LAST_USERNAME_KEY, value)
+}
+
+export function getAutoLoginPreference(): boolean {
+  return localStorage.getItem(AUTO_LOGIN_KEY) === '1'
+}
+
+export function setAutoLoginPreference(checked: boolean): void {
+  if (checked) {
+    localStorage.setItem(AUTO_LOGIN_KEY, '1')
+  } else {
+    localStorage.removeItem(AUTO_LOGIN_KEY)
+  }
 }

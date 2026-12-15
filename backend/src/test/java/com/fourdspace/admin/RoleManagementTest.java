@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.ActiveProfiles;
@@ -283,7 +284,7 @@ class RoleManagementTest {
         jdbc.execute("DROP TABLE sys_user_role");
         jdbc.execute("DROP TABLE sys_role");
         jdbc.execute("DROP TABLE sys_user");
-        ResourceDatabasePopulator schema = new ResourceDatabasePopulator(new ClassPathResource("db/schema-mysql.sql"));
+        ResourceDatabasePopulator schema = new ResourceDatabasePopulator(new FileSystemResource("../docs/db/schema-mysql.sql"));
         schema.setSqlScriptEncoding("UTF-8");
         schema.execute(dataSource);
         schema.execute(dataSource);

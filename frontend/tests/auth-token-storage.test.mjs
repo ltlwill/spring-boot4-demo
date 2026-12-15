@@ -22,6 +22,8 @@ const {
   clearToken,
   hasToken,
   clearLegacyCredential,
+  getAutoLoginPreference,
+  setAutoLoginPreference,
 } = await import('../src/utils/auth.ts')
 
 function reset() {
@@ -70,4 +72,27 @@ test('removes the legacy plaintext password', () => {
   local.set('app-remembered-password', 'secret')
   clearLegacyCredential()
   assert.equal(local.has('app-remembered-password'), false)
+})
+
+test('defaults the automatic login preference to off', () => {
+  reset()
+  assert.equal(getAutoLoginPreference(), false)
+})
+
+test('keeps the automatic login preference after logout clears tokens', () => {
+  reset()
+  setAutoLoginPreference(true)
+  assert.equal(local.get('app-auto-login'), '1')
+  setToken('satoken', 'auto-token', true)
+  clearToken()
+  assert.equal(getTokenValue(), '')
+  assert.equal(getAutoLoginPreference(), true)
+})
+
+test('clears the automatic login preference when unchecked', () => {
+  reset()
+  setAutoLoginPreference(true)
+  setAutoLoginPreference(false)
+  assert.equal(local.has('app-auto-login'), false)
+  assert.equal(getAutoLoginPreference(), false)
 })
