@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS `sys_menu` (
     `visible` TINYINT NOT NULL DEFAULT 1,
     `status` TINYINT NOT NULL DEFAULT 1,
     `builtin` TINYINT NOT NULL DEFAULT 0,
+    `is_public` TINYINT NOT NULL DEFAULT 0 COMMENT '是否登录可见：0-需授权，1-所有登录用户可见',
     `create_time` DATETIME DEFAULT NULL,
     `update_time` DATETIME DEFAULT NULL,
     PRIMARY KEY (`id`),

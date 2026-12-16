@@ -38,6 +38,7 @@ CREATE TABLE sys_menu (
     visible TINYINT NOT NULL DEFAULT 1,
     status TINYINT NOT NULL DEFAULT 1,
     builtin TINYINT NOT NULL DEFAULT 0,
+    is_public TINYINT NOT NULL DEFAULT 0,
     create_time DATETIME, update_time DATETIME
 );
 CREATE TABLE sys_role_menu (

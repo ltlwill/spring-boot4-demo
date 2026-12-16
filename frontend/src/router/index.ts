@@ -5,8 +5,8 @@ import { constantRoutes } from './routes'
 import { syncMenuRoutes } from './menu-routes'
 import { useUserStore } from '@/stores/user'
 import { hasToken } from '@/utils/auth'
-import { firstMenuPath, hasMenuRoute } from '@/utils/menu-management'
-import { refreshAccess } from '@/utils/access'
+import { refreshAccess, resolveAccessRedirect } from '@/utils/access'
+import { STORAGE_KEYS } from '@/utils/storage'
 
 NProgress.configure({ showSpinner: false })
 
@@ -17,6 +17,33 @@ const router = createRouter({
 
 const WHITE_LIST = ['/login', '/403', '/404']
 
+function readLastAllowedPath(): string {
+  if (typeof sessionStorage === 'undefined') return ''
+  try {
+    return sessionStorage.getItem(STORAGE_KEYS.lastRoutePath) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function rememberAllowedPath(path: string): void {
+  if (typeof sessionStorage === 'undefined') return
+  try {
+    sessionStorage.setItem(STORAGE_KEYS.lastRoutePath, path)
+  } catch {
+    // Storage can be unavailable in privacy mode; route refresh still works without it.
+  }
+}
+
+function forgetAllowedPath(): void {
+  if (typeof sessionStorage === 'undefined') return
+  try {
+    sessionStorage.removeItem(STORAGE_KEYS.lastRoutePath)
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
 router.beforeEach(async (to) => {
   NProgress.start()
 
@@ -25,6 +52,7 @@ router.beforeEach(async (to) => {
   }
 
   if (!hasToken()) {
+    forgetAllowedPath()
     return { path: '/login', query: { redirect: to.fullPath } }
   }
 
@@ -45,15 +73,20 @@ router.beforeEach(async (to) => {
     return { path: to.fullPath, replace: true }
   }
 
-  if (to.meta.permission && !userStore.hasPermission(to.meta.permission)) {
-    return { path: '/403' }
+  const redirect = resolveAccessRedirect({
+    path: to.path,
+    name: to.name,
+    meta: to.meta,
+    menus: userStore.menus,
+    hasPermission: permission => userStore.hasPermission(permission),
+    lastAllowedPath: readLastAllowedPath(),
+  })
+  if (redirect) {
+    return { path: redirect, replace: true }
   }
-
-  // 首页是静态路由，同样受「菜单即权限」约束：未授权首页时落到第一个可用菜单
-  if (to.name === 'Dashboard' && !hasMenuRoute(userStore.menus, 'dashboard')) {
-    return { path: firstMenuPath(userStore.menus) ?? '/no-access' }
+  if (to.name !== 'NotFound' && to.path !== '/no-access') {
+    rememberAllowedPath(to.path)
   }
-
   return true
 })
 

@@ -221,3 +221,103 @@ test('permission visibility can hide, restore, change binding, and stop on unmou
   required.value = 'user:delete'
   assert.equal(el.style.display, 'inline-flex')
 })
+
+const accessMenus = [
+  {
+    id: 2, parentId: 0, menuName: 'System', menuType: 1, sortOrder: 0, visible: 1, status: 1,
+    children: [
+      { id: 3, parentId: 2, menuName: 'Users', menuType: 2, routePath: 'system/user', permission: 'user:list', sortOrder: 0, visible: 1, status: 1 },
+      { id: 8, parentId: 2, menuName: 'Roles', menuType: 2, routePath: 'system/role', permission: 'role:list', sortOrder: 1, visible: 1, status: 1 },
+    ],
+  },
+]
+const allowAll = () => true
+const denyAll = () => false
+
+test('revoked open menu falls back to the first available menu after refresh', () => {
+  const target = access.resolveAccessRedirect({
+    path: '/system/menu',
+    name: 'NotFound',
+    meta: {},
+    menus: accessMenus,
+    hasPermission: allowAll,
+    lastAllowedPath: '/system/menu',
+  })
+  assert.equal(target, '/system/user')
+  assert.equal(access.resolveAccessRedirect({
+    path: '/system/user',
+    name: 'NotFound',
+    meta: {},
+    menus: [{ ...accessMenus[0], children: [accessMenus[0].children[1]] }],
+    hasPermission: allowAll,
+    lastAllowedPath: '/system/user',
+  }), '/system/role')
+})
+
+test('revoked open menu with no remaining menus lands on no-access', () => {
+  assert.equal(access.resolveAccessRedirect({
+    path: '/system/user',
+    name: 'NotFound',
+    meta: {},
+    menus: [],
+    hasPermission: allowAll,
+    lastAllowedPath: '/system/user',
+  }), '/no-access')
+})
+
+test('unknown path stays 404 unless it was the last allowed page', () => {
+  assert.equal(access.resolveAccessRedirect({
+    path: '/missing',
+    name: 'NotFound',
+    meta: {},
+    menus: accessMenus,
+    hasPermission: allowAll,
+    lastAllowedPath: '/system/user',
+  }), null)
+})
+
+test('no-access page automatically enters when menus become available', () => {
+  assert.equal(access.resolveAccessRedirect({
+    path: '/no-access',
+    name: 'NoAccess',
+    meta: {},
+    menus: accessMenus,
+    hasPermission: allowAll,
+    lastAllowedPath: '',
+  }), '/system/user')
+  assert.equal(access.resolveAccessRedirect({
+    path: '/no-access',
+    name: 'NoAccess',
+    meta: {},
+    menus: [],
+    hasPermission: allowAll,
+    lastAllowedPath: '',
+  }), null)
+})
+
+test('dashboard and permission guards fall back to the first available menu', () => {
+  assert.equal(access.resolveAccessRedirect({
+    path: '/dashboard',
+    name: 'Dashboard',
+    meta: {},
+    menus: accessMenus,
+    hasPermission: allowAll,
+    lastAllowedPath: '/dashboard',
+  }), '/system/user')
+  assert.equal(access.resolveAccessRedirect({
+    path: '/system/user',
+    name: 'menu-3',
+    meta: { permission: 'user:list' },
+    menus: accessMenus,
+    hasPermission: permission => permission !== 'user:list',
+    lastAllowedPath: '/system/user',
+  }), '/system/role')
+  assert.equal(access.resolveAccessRedirect({
+    path: '/system/user',
+    name: 'menu-3',
+    meta: { permission: 'user:list' },
+    menus: [{ ...accessMenus[0], children: [accessMenus[0].children[0]] }],
+    hasPermission: denyAll,
+    lastAllowedPath: '/system/user',
+  }), '/403')
+})

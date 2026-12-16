@@ -2,15 +2,30 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.fourdspace.admin.mapper.system.menu.SysMenuMapper">
     <select id="selectPermissionsByUser" resultType="java.lang.String">
-        SELECT DISTINCT m.permission FROM sys_menu m
-        JOIN sys_role_menu rm ON rm.menu_id = m.id
-        JOIN sys_role r ON r.id = rm.role_id
-        JOIN sys_user_role ur ON ur.role_id = r.id
-        JOIN sys_user u ON u.id = ur.user_id
-        WHERE u.id = #{userId} AND u.status = 1 AND u.deleted = 0
-          AND r.status = 1 AND r.deleted = 0
-          AND m.status = 1 AND m.permission IS NOT NULL AND m.permission &lt;&gt; ''
-        ORDER BY m.permission
+        WITH RECURSIVE protected_menus(id) AS (
+            SELECT id FROM sys_menu
+            WHERE id = 2 OR i18n_key = 'menu.system' OR route_path = 'system' OR route_path LIKE 'system/%'
+            UNION
+            SELECT child.id FROM sys_menu child
+            JOIN protected_menus parent ON child.parent_id = parent.id
+        )
+        SELECT permission FROM (
+            SELECT DISTINCT m.permission FROM sys_menu m
+            JOIN sys_role_menu rm ON rm.menu_id = m.id
+            JOIN sys_role r ON r.id = rm.role_id
+            JOIN sys_user_role ur ON ur.role_id = r.id
+            JOIN sys_user u ON u.id = ur.user_id
+            WHERE u.id = #{userId} AND u.status = 1 AND u.deleted = 0
+              AND r.status = 1 AND r.deleted = 0
+              AND m.status = 1 AND m.permission IS NOT NULL AND m.permission &lt;&gt; ''
+            UNION
+            SELECT DISTINCT m.permission FROM sys_menu m
+            JOIN sys_user u ON u.id = #{userId}
+            WHERE u.id = #{userId} AND u.status = 1 AND u.deleted = 0
+              AND m.status = 1 AND m.is_public = 1 AND m.menu_type IN (2, 4)
+              AND m.permission IS NOT NULL AND m.permission &lt;&gt; ''
+              AND m.id NOT IN (SELECT id FROM protected_menus)
+        ) p ORDER BY permission
     </select>
     <select id="selectAllPermissions" resultType="java.lang.String">
         SELECT DISTINCT permission FROM sys_menu
@@ -27,6 +42,21 @@
         WHERE u.id = #{userId} AND u.status = 1 AND u.deleted = 0
           AND r.status = 1 AND r.deleted = 0
           AND m.status = 1 AND m.menu_type IN (1, 2, 4)
+        ORDER BY m.sort_order, m.id
+    </select>
+    <select id="selectPublicMenusByUser" resultType="com.fourdspace.admin.entity.system.menu.SysMenu">
+        WITH RECURSIVE protected_menus(id) AS (
+            SELECT id FROM sys_menu
+            WHERE id = 2 OR i18n_key = 'menu.system' OR route_path = 'system' OR route_path LIKE 'system/%'
+            UNION
+            SELECT child.id FROM sys_menu child
+            JOIN protected_menus parent ON child.parent_id = parent.id
+        )
+        SELECT DISTINCT m.* FROM sys_menu m
+        JOIN sys_user u ON u.id = #{userId}
+        WHERE u.id = #{userId} AND u.status = 1 AND u.deleted = 0
+          AND m.status = 1 AND m.is_public = 1 AND m.menu_type IN (2, 4)
+          AND m.id NOT IN (SELECT id FROM protected_menus)
         ORDER BY m.sort_order, m.id
     </select>
     <select id="selectMenuIdsByRole" resultType="java.lang.Long">

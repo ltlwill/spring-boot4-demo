@@ -25,6 +25,7 @@ import {
   buildParentOptions,
   findMenu,
   isBuiltinLockedField,
+  isSystemManagedDraft,
   menuDraftFrom,
   menuPayload,
   newMenuDraft,
@@ -48,6 +49,7 @@ const attempted = ref(false)
 const submitting = ref(false)
 const original = computed(() => props.target?.menu ?? null)
 const builtin = computed(() => original.value?.builtin === 1)
+const systemManaged = computed(() => isSystemManagedDraft(draft, props.tree))
 
 const typeOptions = computed<SelectOption[]>(() => [
   { label: t('menuPage.directory'), value: 1 },
@@ -62,6 +64,10 @@ const visibleOptions = computed<SelectOption[]>(() => [
 const statusOptions = computed<SelectOption[]>(() => [
   { label: t('common.enabled'), value: 1 },
   { label: t('common.disabled'), value: 0 },
+])
+const accessOptions = computed<SelectOption[]>(() => [
+  { label: t('menuPage.accessAuthorized'), value: 0 },
+  { label: t('menuPage.accessPublic'), value: 1, disabled: systemManaged.value },
 ])
 const routeOptions = computed(() => {
   const term = draft.routePath.trim().toLowerCase()
@@ -104,9 +110,14 @@ function validateMissingParent(): boolean {
 
 const errors = computed(() => {
   if (!attempted.value) return {}
-  const result: Partial<Record<keyof MenuDraft, MessageKey>> = validateMenuDraft(draft)
+  const result: Partial<Record<keyof MenuDraft, MessageKey>> = validateMenuDraft(draft, props.tree)
   if (!result.parentId && validateMissingParent()) result.parentId = 'menu.parentInvalid'
   return result
+})
+
+const accessHint = computed(() => {
+  if (systemManaged.value) return t('menuPage.systemPublicHint')
+  return draft.isPublic === 1 ? t('menuPage.publicWarning') : t('menuPage.accessModeHint')
 })
 
 function feedback(field: keyof MenuDraft, hint?: string): string {
@@ -152,7 +163,9 @@ watch(() => props.target, (target) => {
   attempted.value = false
   if (!target) return
   if (target.menu) {
-    Object.assign(draft, menuDraftFrom(target.menu))
+    const next = menuDraftFrom(target.menu)
+    if (isSystemManagedDraft(next, props.tree)) next.isPublic = 0
+    Object.assign(draft, next)
     return
   }
   const parent = target.parentId ? findMenu(props.tree, target.parentId) : undefined
@@ -160,12 +173,17 @@ watch(() => props.target, (target) => {
   Object.assign(draft, newMenuDraft(target.parentId, type))
 }, { flush: 'post' })
 
+watch(systemManaged, (managed) => {
+  if (managed && draft.isPublic === 1) draft.isPublic = 0
+})
+
 /** 只在用户手动改类型时调用；回显草稿不会触发，避免清空已回显的路由 */
 function changeType(type: MenuType | null): void {
   if (builtin.value || type === draft.menuType) return
   draft.menuType = type
   draft.routePath = ''
   if (type === 1) draft.permission = ''
+  if (type !== 2 && type !== 4) draft.isPublic = 0
   if (type === null) return
   const parent = draft.parentId ? findMenu(props.tree, draft.parentId) : undefined
   if (!parentAccepts(type, parent)) draft.parentId = 0
@@ -333,6 +351,24 @@ function changeType(type: MenuType | null): void {
           />
         </NFormItem>
       </div>
+
+      <NFormItem
+        v-if="draft.menuType === 2 || draft.menuType === 4"
+        :label="t('menuPage.accessMode')"
+        :validation-status="errors.isPublic ? 'error' : undefined"
+        :feedback="feedback('isPublic', accessHint)"
+      >
+        <NRadioGroup v-model:value="draft.isPublic" :disabled="submitting">
+          <NRadio
+            v-for="option in accessOptions"
+            :key="option.value"
+            :value="option.value"
+            :disabled="Boolean(option.disabled) || (systemManaged && option.value === 1)"
+          >
+            {{ option.label }}
+          </NRadio>
+        </NRadioGroup>
+      </NFormItem>
 
       <div class="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
         <NFormItem

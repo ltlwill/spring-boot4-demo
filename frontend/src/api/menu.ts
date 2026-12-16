@@ -16,6 +16,7 @@ export interface SysMenu {
   visible: 0 | 1
   status: 0 | 1
   builtin: 0 | 1
+  isPublic: 0 | 1
   children?: SysMenu[]
   createTime?: string
   updateTime?: string
@@ -33,6 +34,7 @@ export interface MenuDraft {
   sortOrder: number
   visible: 0 | 1
   status: 0 | 1
+  isPublic: 0 | 1
 }
 
 export type MenuPayload = MenuDraft & { id?: number }

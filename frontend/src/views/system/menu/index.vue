@@ -18,7 +18,7 @@ import type { MenuEditorTarget, MenuType, SysMenu } from '@/api/menu'
 import { confirm } from '@/composables/confirm'
 import { usePageAccess } from '@/composables/usePageAccess'
 import { useMenuIcon } from '@/composables/useMenuIcon'
-import { filterMenuTree } from '@/utils/menu-management'
+import { filterMenuTree, publicMenuIds } from '@/utils/menu-management'
 import { menuDisplayName } from '@/utils/menu-display'
 import { menuIconMap } from '@/utils/menu-icons'
 import { t } from '@/i18n'
@@ -38,6 +38,7 @@ const editorTarget = ref<MenuEditorTarget | null>(null)
 
 const hasFilters = computed(() => Boolean(filters.keyword.trim() || filters.menuType !== '' || filters.status !== ''))
 const data = computed(() => filterMenuTree(tree.value, filters.keyword, filters.menuType, filters.status))
+const publicIds = computed(() => publicMenuIds(tree.value))
 
 const typeOptions = computed<SelectOption[]>(() => [
   { label: t('menuPage.allTypes'), value: '' },
@@ -83,7 +84,7 @@ const columns = computed<DataTableColumns<SysMenu>>(() => {
       fixed: 'left',
       render: (row) => {
         const icon = row.icon ? menuIconMap[row.icon] : undefined
-        return h('div', { class: 'inline-flex max-w-full items-center gap-1.5 align-middle' }, [
+        return h('div', { class: 'inline-flex max-w-full flex-wrap items-center gap-1.5 align-middle' }, [
           icon ? h(icon, { size: 15, class: 'shrink-0 opacity-70' }) : null,
           h('span', { class: 'min-w-0 break-words font-medium' }, menuLabel(row)),
           row.builtin === 1
@@ -100,6 +101,14 @@ const columns = computed<DataTableColumns<SysMenu>>(() => {
       key: 'menuType',
       width: 64,
       render: (row) => renderTag(typeLabel(row), typeTagColor(row)),
+    },
+    {
+      title: t('menuPage.accessType'),
+      key: 'isPublic',
+      width: 96,
+      render: (row) => publicIds.value.has(row.id)
+        ? renderTag(t('menuPage.accessPublic'), 'info')
+        : renderTag(t('menuPage.accessAuthorized'), 'default'),
     },
     {
       title: t('menuPage.route'),

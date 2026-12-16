@@ -16,5 +16,6 @@ public record MenuRequest(
         @NotNull(message = "排序不能为空") @Min(value = 0, message = "排序不能小于0")
         @Max(value = 9999, message = "排序不能大于9999") Integer sortOrder,
         @NotNull(message = "请选择是否显示") @Min(0) @Max(1) Integer visible,
-        @NotNull(message = "请选择状态") @Min(0) @Max(1) Integer status
+        @NotNull(message = "请选择状态") @Min(0) @Max(1) Integer status,
+        @Min(value = 0, message = "访问方式不正确") @Max(value = 1, message = "访问方式不正确") Integer isPublic
 ) {}

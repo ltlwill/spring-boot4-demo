@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, KeyRound, RefreshCw, Save, Search, X } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
-import { NButton, NInput, NModal, NSelect, NSpin } from 'naive-ui'
+import { NButton, NInput, NModal, NSelect, NSpin, NTag } from 'naive-ui'
 import type { SelectOption } from 'naive-ui'
 import { getRoleMenusApi, saveRoleMenusApi } from '@/api/role'
 import type { SysRole } from '@/api/role'
@@ -12,7 +12,9 @@ import { usePageAccess } from '@/composables/usePageAccess'
 import {
   canGrantMenuSelection,
   filterMenuTree,
+  findMenu,
   menuSelectionSummaries,
+  publicMenuIds,
   selectableMenuIds,
   toggleMenuSelection,
 } from '@/utils/menu-management'
@@ -39,10 +41,12 @@ let requestId = 0
 const filtering = computed(() => Boolean(keyword.value.trim() || typeFilter.value !== ''))
 const visibleTree = computed(() => filterMenuTree(tree.value, keyword.value, typeFilter.value))
 const selectable = computed(() => selectableMenuIds(tree.value, store.roles, store.permissions))
-/** 统计包含已授予但超出范围的节点，避免阻塞态下勾选项被隐藏或半选态失真 */
-const counted = computed(() => new Set([...selectable.value, ...selected.value]))
-const summaries = computed(() => menuSelectionSummaries(tree.value, selected.value, counted.value))
-const canGrantOriginal = computed(() => original.value.every((id) => selectable.value.has(id)))
+const publicIds = computed(() => publicMenuIds(tree.value))
+/** 统计包含公开节点与已授予但超出范围的节点，避免阻塞态下勾选项被隐藏或半选态失真 */
+const counted = computed(() => new Set([...selectable.value, ...selected.value, ...publicIds.value]))
+const autoSelected = computed(() => [...selected.value, ...publicIds.value])
+const summaries = computed(() => menuSelectionSummaries(tree.value, autoSelected.value, counted.value))
+const canGrantOriginal = computed(() => original.value.every((id) => selectable.value.has(id) || publicIds.value.has(id)))
 const typeOptions = computed<SelectOption[]>(() => [
   { label: t('role.grantTypeAll'), value: '' },
   { label: t('menuPage.directory'), value: 1 },
@@ -117,7 +121,7 @@ function collapseAll(): void {
 
 /** 打开时自动展开包含已选按钮的分支，避免已选项藏起来看不见 */
 function expandedForSelection(): Set<number> {
-  const stats = menuSelectionSummaries(tree.value, selected.value, counted.value)
+  const stats = menuSelectionSummaries(tree.value, autoSelected.value, counted.value)
   const open = new Set<number>()
   const walk = (nodes: SysMenu[]): void => {
     for (const node of nodes) {
@@ -154,8 +158,10 @@ async function load(): Promise<void> {
     const [menus, grants] = await Promise.all([menuGrantTreeApi(), getRoleMenusApi(role.id)])
     if (current !== requestId) return
     tree.value = menus
-    original.value = [...grants.menuIds]
-    selected.value = [...grants.menuIds]
+    const publicSet = publicMenuIds(menus)
+    const granted = grants.menuIds.filter((id) => !publicSet.has(id))
+    original.value = [...granted]
+    selected.value = [...granted]
     version.value = grants.version
     expanded.value = expandedForSelection()
     ready.value = true
@@ -167,9 +173,19 @@ async function load(): Promise<void> {
 }
 
 function toggle(id: number, event: Event): void {
-  const checked = (event.target as HTMLInputElement).checked
-  if (saving.value || !ready.value || !canGrantOriginal.value || !selectable.value.has(id)) return
+  const input = event.target as HTMLInputElement
+  const checked = input.checked
+  if (saving.value || !ready.value || !canGrantOriginal.value || !selectable.value.has(id)) {
+    const menu = findMenu(tree.value, id)
+    if (menu) {
+      const state = selectionState(menu)
+      input.checked = state === 'checked'
+      input.indeterminate = state === 'indeterminate'
+    }
+    return
+  }
   selected.value = toggleMenuSelection(selected.value, tree.value, id, checked, selectable.value)
+    .filter((nodeId) => !publicIds.value.has(nodeId))
 }
 
 async function save(): Promise<void> {
@@ -302,6 +318,9 @@ watch(() => props.role, (role, _previous, onCleanup) => {
                   <span class="block break-words font-medium">{{ menuLabel(row.menu) }}</span>
                   <span class="flex flex-wrap items-center gap-2 text-xs opacity-60">
                     <span>{{ typeLabel(row.menu) }}</span>
+                    <NTag v-if="publicIds.has(row.menu.id)" size="small" type="info" :bordered="false">
+                      {{ t('role.grantPublic') }}
+                    </NTag>
                     <code v-if="row.menu.permission" class="break-all">{{ row.menu.permission }}</code>
                     <span v-if="row.menu.children?.length && summaryOf(row.menu).total" class="tabular-nums">
                       {{ summaryOf(row.menu).chosen }}/{{ summaryOf(row.menu).total }}

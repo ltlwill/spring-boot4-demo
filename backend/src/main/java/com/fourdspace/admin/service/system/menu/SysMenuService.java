@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,9 @@ public class SysMenuService {
     private static final Pattern PERMISSION_PATTERN = Pattern.compile("^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*)+$");
     private static final Pattern I18N_PATTERN = Pattern.compile("^[a-z][a-zA-Z0-9._-]{0,63}$");
     private static final Pattern ICON_PATTERN = Pattern.compile("^[a-z][a-z0-9-]{0,31}$");
+    private static final long SYSTEM_MENU_ROOT_ID = 2L;
+    private static final String SYSTEM_MENU_KEY = "menu.system";
+    private static final String SYSTEM_ROUTE_PREFIX = "system/";
 
     private final SysMenuMapper menuMapper;
     private final SysRoleMapper roleMapper;
@@ -52,7 +56,48 @@ public class SysMenuService {
                     .and(wrapper -> wrapper.eq(SysMenu::getStatus, 1).or().eq(SysMenu::getBuiltin, 1))
                     .orderByAsc(SysMenu::getSortOrder).orderByAsc(SysMenu::getId)));
         }
-        return buildTree(menuMapper.selectMenusByUser(userId));
+        return buildTree(userVisibleMenus(userId));
+    }
+
+    private List<SysMenu> userVisibleMenus(long userId) {
+        List<SysMenu> granted = menuMapper.selectMenusByUser(userId);
+        List<SysMenu> publicMenus = menuMapper.selectPublicMenusByUser(userId);
+        if (publicMenus.isEmpty()) {
+            return granted;
+        }
+        Map<Long, SysMenu> merged = new LinkedHashMap<>();
+        for (SysMenu menu : granted) {
+            merged.put(menu.getId(), menu);
+        }
+        Map<Long, SysMenu> directories = null;
+        for (SysMenu menu : publicMenus) {
+            merged.putIfAbsent(menu.getId(), menu);
+            Long parentId = menu.getParentId();
+            if (parentId == null || parentId == 0) {
+                continue;
+            }
+            if (directories == null) {
+                directories = new LinkedHashMap<>();
+                for (SysMenu directory : menuMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
+                        .eq(SysMenu::getStatus, 1)
+                        .eq(SysMenu::getMenuType, 1))) {
+                    directories.put(directory.getId(), directory);
+                }
+            }
+            for (int guard = 0; parentId != null && parentId > 0 && guard < 64; guard++) {
+                SysMenu directory = directories.get(parentId);
+                if (directory == null) {
+                    break;
+                }
+                merged.putIfAbsent(directory.getId(), directory);
+                parentId = directory.getParentId();
+            }
+        }
+        List<SysMenu> result = new ArrayList<>(merged.values());
+        result.sort(Comparator
+                .comparing(SysMenu::getSortOrder, Comparator.nullsLast(Integer::compareTo))
+                .thenComparing(SysMenu::getId, Comparator.nullsLast(Long::compareTo)));
+        return result;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -89,6 +134,7 @@ public class SysMenuService {
                     .set(SysMenu::getSortOrder, menu.getSortOrder())
                     .set(SysMenu::getVisible, menu.getVisible())
                     .set(SysMenu::getStatus, menu.getStatus())
+                    .set(SysMenu::getIsPublic, menu.getIsPublic())
                     .set(SysMenu::getUpdateTime, LocalDateTime.now()));
             checkChanged(changed);
             return true;
@@ -150,6 +196,20 @@ public class SysMenuService {
         menu.setSortOrder(request.sortOrder());
         menu.setVisible(request.visible());
         menu.setStatus(request.status());
+        int publicFlag = request.isPublic() != null
+                ? request.isPublic()
+                : existing == null || existing.getIsPublic() == null ? 0 : existing.getIsPublic();
+        if (publicFlag != 0 && publicFlag != 1) {
+            throw new BusinessException("访问方式不正确");
+        }
+        if (publicFlag == 1 && type != 2 && type != 4) {
+            throw new BusinessException("仅页面菜单和外链菜单可设为登录可见");
+        }
+        if (publicFlag == 1 && (isSystemRoute(menu.getRoutePath())
+                || (parent != null && isSystemManaged(parent.getId())))) {
+            throw new BusinessException("系统管理下的菜单不能设为登录可见");
+        }
+        menu.setIsPublic(publicFlag);
 
         if (menu.getRoutePath() != null) {
             if (type == 4) {
@@ -228,6 +288,28 @@ public class SysMenuService {
         if (!compatible) {
             throw new BusinessException("下级节点类型与目标类型不兼容");
         }
+    }
+
+    private boolean isSystemManaged(long menuId) {
+        long current = menuId;
+        for (int guard = 0; current > 0 && guard < 64; guard++) {
+            SysMenu node = menuMapper.selectById(current);
+            if (node == null) {
+                return false;
+            }
+            if (Objects.equals(node.getId(), SYSTEM_MENU_ROOT_ID)
+                    || SYSTEM_MENU_KEY.equals(node.getI18nKey())
+                    || isSystemRoute(node.getRoutePath())) {
+                return true;
+            }
+            current = node.getParentId() == null ? 0 : node.getParentId();
+        }
+        return false;
+    }
+
+    private static boolean isSystemRoute(String routePath) {
+        return routePath != null
+                && (routePath.equals("system") || routePath.startsWith(SYSTEM_ROUTE_PREFIX));
     }
 
     private boolean isDescendant(long ancestorId, long nodeId) {

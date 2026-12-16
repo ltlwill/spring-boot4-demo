@@ -6,6 +6,8 @@ const EXTERNAL_URL_PATTERN = /^https?:\/\/\S+$/
 const PERMISSION_PATTERN = /^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*)+$/
 const I18N_PATTERN = /^[a-z][a-zA-Z0-9._-]{0,63}$/
 const ICON_PATTERN = /^[a-z][a-z0-9-]{0,31}$/
+const SYSTEM_MENU_ROOT_ID = 2
+const SYSTEM_MENU_KEY = 'menu.system'
 
 export interface MenuOption {
   label: string
@@ -27,6 +29,7 @@ export function newMenuDraft(parentId = 0, menuType: MenuType = 1): MenuDraft {
     sortOrder: 0,
     visible: 1,
     status: 1,
+    isPublic: 0,
   }
 }
 
@@ -43,6 +46,7 @@ export function menuDraftFrom(menu: SysMenu): MenuDraft {
     sortOrder: menu.sortOrder,
     visible: menu.visible,
     status: menu.status,
+    isPublic: menu.isPublic === 1 ? 1 : 0,
   }
 }
 
@@ -61,10 +65,11 @@ export function menuPayload(draft: MenuDraft, original?: SysMenu): MenuPayload {
     sortOrder: draft.sortOrder,
     visible: draft.visible,
     status: draft.status,
+    isPublic: draft.isPublic,
   }
 }
 
-export function validateMenuDraft(draft: MenuDraft): Partial<Record<keyof MenuDraft, MessageKey>> {
+export function validateMenuDraft(draft: MenuDraft, tree: SysMenu[] = []): Partial<Record<keyof MenuDraft, MessageKey>> {
   const errors: Partial<Record<keyof MenuDraft, MessageKey>> = {}
   const name = draft.menuName.trim()
   if (!name || name.length > 64) errors.menuName = 'menu.nameInvalid'
@@ -95,7 +100,58 @@ export function validateMenuDraft(draft: MenuDraft): Partial<Record<keyof MenuDr
   if (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 9999) {
     errors.sortOrder = 'menu.sortInvalid'
   }
+  if (draft.isPublic !== 0 && draft.isPublic !== 1) {
+    errors.isPublic = 'menu.accessInvalid'
+  } else if (draft.isPublic === 1 && draft.menuType !== 2 && draft.menuType !== 4) {
+    errors.isPublic = 'menu.publicForbidden'
+  } else if (draft.isPublic === 1 && isSystemManagedDraft(draft, tree)) {
+    errors.isPublic = 'menu.systemPublicForbidden'
+  }
   return errors
+}
+
+export function isSystemManagedRoute(routePath?: string | null): boolean {
+  const route = routePath?.trim()
+  return route === 'system' || Boolean(route?.startsWith('system/'))
+}
+
+export function isSystemManagedMenu(menu: Pick<SysMenu, 'id' | 'i18nKey' | 'routePath'>): boolean {
+  return menu.id === SYSTEM_MENU_ROOT_ID
+    || menu.i18nKey === SYSTEM_MENU_KEY
+    || isSystemManagedRoute(menu.routePath)
+}
+
+export function systemManagedMenuIds(tree: SysMenu[]): Set<number> {
+  const ids = new Set<number>()
+  const walk = (nodes: SysMenu[], inherited: boolean): void => {
+    for (const node of nodes) {
+      const managed = inherited || isSystemManagedMenu(node)
+      if (managed) ids.add(node.id)
+      walk(node.children ?? [], managed)
+    }
+  }
+  walk(tree, false)
+  return ids
+}
+
+export function isSystemManagedDraft(
+  draft: Pick<MenuDraft, 'parentId' | 'i18nKey' | 'routePath'>,
+  tree: SysMenu[] = [],
+): boolean {
+  if (isSystemManagedMenu({ id: 0, i18nKey: draft.i18nKey.trim(), routePath: draft.routePath.trim() })) return true
+  if (draft.parentId === SYSTEM_MENU_ROOT_ID) return true
+  return draft.parentId > 0 && systemManagedMenuIds(tree).has(draft.parentId)
+}
+
+export function isPublicMenu(menu: Pick<SysMenu, 'menuType' | 'isPublic'>): boolean {
+  return menu.isPublic === 1 && (menu.menuType === 2 || menu.menuType === 4)
+}
+
+export function publicMenuIds(tree: SysMenu[]): Set<number> {
+  const systemManaged = systemManagedMenuIds(tree)
+  return new Set(flattenMenus(tree)
+    .filter(menu => isPublicMenu(menu) && !systemManaged.has(menu.id))
+    .map(menu => menu.id))
 }
 
 /** 内置菜单只允许改名、改图标、改排序和显隐状态 */
@@ -215,15 +271,17 @@ export function buildParentOptions(
 export function selectableMenuIds(tree: SysMenu[], roles: string[], permissions: string[]): Set<number> {
   const admin = roles.includes('admin')
   const selectable = new Set<number>()
-  const walk = (nodes: SysMenu[], ancestorAllowed: boolean): void => {
+  const walk = (nodes: SysMenu[], ancestorAllowed: boolean, ancestorSystemManaged: boolean): void => {
     for (const node of nodes) {
-      const own = admin || !node.permission || permissions.includes(node.permission)
+      const systemManaged = ancestorSystemManaged || isSystemManagedMenu(node)
+      const isPublic = !systemManaged && isPublicMenu(node)
+      const own = admin || isPublic || !node.permission || permissions.includes(node.permission)
       const allowed = ancestorAllowed && own
-      if (allowed) selectable.add(node.id)
-      walk(node.children ?? [], allowed)
+      if (allowed && !isPublic) selectable.add(node.id)
+      walk(node.children ?? [], allowed, systemManaged)
     }
   }
-  walk(tree, true)
+  walk(tree, true, false)
   return selectable
 }
 

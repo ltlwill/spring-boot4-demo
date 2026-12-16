@@ -102,12 +102,28 @@ const grantTree = [{
   ],
 }]
 
-function mountDialog(t, kind = 'role', original = [6], actor = userInfo()) {
+function withPublicTree() {
+  const result = structuredClone(grantTree)
+  result.push({
+    id: 20, parentId: 0, menuName: 'Portal', menuType: 1, sortOrder: 1, visible: 1, status: 1, builtin: 0,
+    children: [
+      {
+        id: 21, parentId: 20, menuName: 'Public reports', menuType: 2, routePath: 'reports/public', permission: 'report:public', sortOrder: 0, visible: 1, status: 1, builtin: 0, isPublic: 1,
+        children: [
+          { id: 22, parentId: 21, menuName: 'Export reports', menuType: 3, permission: 'report:export', sortOrder: 1, visible: 1, status: 1, builtin: 0 },
+        ],
+      },
+    ],
+  })
+  return result
+}
+
+function mountDialog(t, kind = 'role', original = [6], actor = userInfo(), treeData = grantTree) {
   const reads = [], writes = [], redirects = [], messages = []
   const currentRoute = shallowRef({ fullPath: `/system/${kind}` })
   const api = {
     readUserInfo: async () => actor,
-    grantTree: async () => { reads.push(['grantTree']); return grantTree },
+    grantTree: async () => { reads.push(['grantTree']); return treeData },
     getRoleMenusApi: async id => { reads.push(['menus', id]); return { menuIds: [...original], version: 7 } },
     saveRoleMenusApi: async (...args) => { writes.push(args) },
     roleOptionsApi: async () => { reads.push(['options']); return [role] },
@@ -234,6 +250,58 @@ test('save refresh also rejects newly selected grants revoked since opening', as
   await dialog.submit()
   assert.deepEqual(dialog.writes, [])
   assert.ok(dialog.messages.includes('role.grantDenied'))
+})
+
+test('public menus render checked and disabled, and legacy public grants are dropped on save', async t => {
+  const dialog = mountDialog(t, 'role', [20, 21, 22], userInfo([...pageGrants, 'report:public', 'report:export']), withPublicTree())
+  await dialog.open()
+  const pageInput = dialog.all('input').find(node => node.value === 21)
+  assert.equal(pageInput.checked, true)
+  assert.equal(pageInput.disabled, true)
+  assert.equal(dialog.all('fieldset')[0].props.disabled, false)
+  dialog.toggle(21, false)
+  await nextTick()
+  assert.equal(dialog.all('input').find(node => node.value === 21).checked, true)
+  await dialog.submit()
+  assert.deepEqual(dialog.writes, [[2, { menuIds: [20, 22], version: 7 }]])
+  assert.ok(!dialog.messages.includes('role.grantDenied'))
+})
+
+test('legacy public-only grants do not block delegated managers who lack the public page permission', async t => {
+  const dialog = mountDialog(t, 'role', [21], userInfo(['role:list', 'role:grant']), withPublicTree())
+  await dialog.open()
+  assert.equal(dialog.all('fieldset')[0].props.disabled, false)
+  const pageInput = dialog.all('input').find(node => node.value === 21)
+  assert.equal(pageInput.checked, true)
+  assert.equal(pageInput.disabled, true)
+  assert.equal(dialog.all('input').find(node => node.value === 22).disabled, true)
+  await dialog.submit()
+  assert.deepEqual(dialog.writes, [[2, { menuIds: [], version: 7 }]])
+})
+
+test('buttons under a public menu stay grantable without adding the public menu to saved grants', async t => {
+  const dialog = mountDialog(t, 'role', [], userInfo([...pageGrants, 'report:export']), withPublicTree())
+  await dialog.open()
+  assert.equal(dialog.all('input').find(node => node.value === 21).disabled, true)
+  assert.equal(dialog.all('input').find(node => node.value === 22).disabled, false)
+  dialog.toggle(22, true)
+  await nextTick()
+  await dialog.submit()
+  assert.deepEqual(dialog.writes, [[2, { menuIds: [20, 22], version: 7 }]])
+})
+
+test('system management menus ignore misconfigured public flags and remain normally grantable', async t => {
+  const misconfigured = structuredClone(grantTree)
+  misconfigured[0].children[0].isPublic = 1
+  const dialog = mountDialog(t, 'role', [2, 3, 6], userInfo([...pageGrants, 'user:delete']), misconfigured)
+  await dialog.open()
+  const pageInput = dialog.all('input').find(node => node.value === 3)
+  assert.equal(pageInput.checked, true)
+  assert.equal(pageInput.disabled, false)
+  dialog.toggle(3, false)
+  await nextTick()
+  await dialog.submit()
+  assert.deepEqual(dialog.writes, [[2, { menuIds: [], version: 7 }]])
 })
 
 test('non-admin can clear a manageable role', async t => {

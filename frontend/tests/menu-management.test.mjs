@@ -39,23 +39,25 @@ const label = menu => menu.menuName
 
 test('new drafts default by parent type and payload trims input', () => {
   assert.deepEqual(policy.newMenuDraft(), {
-    parentId: 0, menuName: '', menuNameEn: '', i18nKey: '', menuType: 1, routePath: '', permission: '', icon: '', sortOrder: 0, visible: 1, status: 1,
+    parentId: 0, menuName: '', menuNameEn: '', i18nKey: '', menuType: 1, routePath: '', permission: '', icon: '', sortOrder: 0, visible: 1, status: 1, isPublic: 0,
   })
   assert.equal(policy.newMenuDraft(0, 3).menuType, 3)
-  const menu = { id: 9, parentId: 2, menuName: 'Report', i18nKey: null, menuType: 2, routePath: 'system/report', permission: 'report:list', icon: null, sortOrder: 3, visible: 1, status: 1, builtin: 0 }
+  const menu = { id: 9, parentId: 2, menuName: 'Report', i18nKey: null, menuType: 2, routePath: 'system/report', permission: 'report:list', icon: null, sortOrder: 3, visible: 1, status: 1, builtin: 0, isPublic: 1 }
   assert.deepEqual(policy.menuDraftFrom(menu), {
-    parentId: 2, menuName: 'Report', menuNameEn: '', i18nKey: '', menuType: 2, routePath: 'system/report', permission: 'report:list', icon: '', sortOrder: 3, visible: 1, status: 1,
+    parentId: 2, menuName: 'Report', menuNameEn: '', i18nKey: '', menuType: 2, routePath: 'system/report', permission: 'report:list', icon: '', sortOrder: 3, visible: 1, status: 1, isPublic: 1,
   })
+  assert.equal(policy.menuDraftFrom({ ...menu, isPublic: undefined }).isPublic, 0)
   assert.deepEqual(policy.menuPayload({ ...policy.menuDraftFrom(menu), menuName: ' Report ', menuNameEn: ' Reports ', remark: undefined }), {
-    parentId: 2, menuName: 'Report', menuNameEn: 'Reports', i18nKey: '', menuType: 2, routePath: 'system/report', permission: 'report:list', icon: '', sortOrder: 3, visible: 1, status: 1,
+    parentId: 2, menuName: 'Report', menuNameEn: 'Reports', i18nKey: '', menuType: 2, routePath: 'system/report', permission: 'report:list', icon: '', sortOrder: 3, visible: 1, status: 1, isPublic: 1,
   })
   assert.deepEqual(policy.menuPayload(policy.menuDraftFrom(menu), menu).id, 9)
+  assert.equal(policy.menuPayload(policy.menuDraftFrom(menu)).isPublic, 1)
 })
 
 test('validation covers names, types, routes, permissions, i18n keys, icons and sort', () => {
   const base = policy.newMenuDraft(0, 2)
   base.menuName = 'Report'
-  base.routePath = 'system/report'
+  base.routePath = 'reports/overview'
   assert.deepEqual(policy.validateMenuDraft(base), {})
   for (const [field, value, key] of [
     ['menuName', '  ', 'menu.nameInvalid'],
@@ -77,6 +79,20 @@ test('validation covers names, types, routes, permissions, i18n keys, icons and 
   assert.equal(policy.validateMenuDraft({ ...base, menuType: 1, routePath: '', permission: 'user:list' }).permission, 'menu.permissionForbidden')
   assert.equal(policy.validateMenuDraft({ ...base, menuType: 3, routePath: '', permission: '' }).permission, 'menu.permissionRequired')
   assert.deepEqual(policy.validateMenuDraft({ ...base, menuName: 'n'.repeat(64), routePath: 'a-b/c9', permission: 'a-b:c9', i18nKey: 'menu.users', icon: 'shield-check', sortOrder: 9999 }), {})
+  assert.equal(policy.validateMenuDraft({ ...base, isPublic: 2 }).isPublic, 'menu.accessInvalid')
+  assert.equal(policy.validateMenuDraft({ ...base, isPublic: 1 }).isPublic, undefined)
+  assert.equal(policy.validateMenuDraft({ ...base, menuType: 4, routePath: 'https://example.com', permission: '', isPublic: 1 }).isPublic, undefined)
+  assert.equal(policy.validateMenuDraft({ ...base, menuType: 1, routePath: '', permission: '', isPublic: 1 }).isPublic, 'menu.publicForbidden')
+  assert.equal(policy.validateMenuDraft({ ...base, menuType: 3, routePath: '', permission: 'user:add', isPublic: 1 }).isPublic, 'menu.publicForbidden')
+  assert.equal(policy.validateMenuDraft({ ...base, routePath: 'system/report', isPublic: 1 }).isPublic, 'menu.systemPublicForbidden')
+  assert.equal(policy.validateMenuDraft({ ...base, parentId: 2, routePath: 'reports/custom', isPublic: 1 }).isPublic, 'menu.systemPublicForbidden')
+  assert.equal(policy.validateMenuDraft({ ...base, parentId: 2, routePath: 'reports/custom', isPublic: 1 }, tree).isPublic, 'menu.systemPublicForbidden')
+  assert.equal(policy.validateMenuDraft({ ...base, parentId: 3, routePath: 'reports/nested', isPublic: 1 }, tree).isPublic, 'menu.systemPublicForbidden')
+  assert.equal(policy.validateMenuDraft({ ...base, parentId: 8, routePath: 'reports/nested', isPublic: 1 }, tree).isPublic, 'menu.systemPublicForbidden')
+  assert.equal(policy.validateMenuDraft({ ...base, i18nKey: 'menu.system', routePath: 'reports/custom', isPublic: 1 }).isPublic, 'menu.systemPublicForbidden')
+  assert.equal(policy.validateMenuDraft({ ...base, parentId: 2, menuType: 4, routePath: 'https://example.com/portal', permission: '', isPublic: 1 }, tree).isPublic, 'menu.systemPublicForbidden')
+  const customTree = [{ id: 20, parentId: 0, menuName: 'Portal', menuType: 1, sortOrder: 0, visible: 1, status: 1, builtin: 0, children: [] }]
+  assert.equal(policy.validateMenuDraft({ ...base, parentId: 20, routePath: 'reports/custom', isPublic: 1 }, customTree).isPublic, undefined)
 })
 
 test('built-in menus lock structural fields while custom menus stay free', () => {
@@ -86,6 +102,7 @@ test('built-in menus lock structural fields while custom menus stay free', () =>
   assert.equal(policy.isBuiltinLockedField(builtin, 'routePath'), true)
   assert.equal(policy.isBuiltinLockedField(builtin, 'permission'), true)
   assert.equal(policy.isBuiltinLockedField(builtin, 'menuName'), false)
+  assert.equal(policy.isBuiltinLockedField(builtin, 'isPublic'), false)
   assert.equal(policy.isBuiltinLockedField({ ...builtin, builtin: 0 }, 'routePath'), false)
   assert.equal(policy.isBuiltinLockedField(null, 'routePath'), false)
 })
@@ -125,11 +142,62 @@ test('parent options exclude the edited subtree and disable incompatible levels'
   assert.deepEqual(policy.buildParentOptions(tree, 2, label, 1), [])
 })
 
+test('public menus are detected only for page and external nodes', () => {
+  assert.equal(policy.isPublicMenu({ menuType: 2, isPublic: 1 }), true)
+  assert.equal(policy.isPublicMenu({ menuType: 4, isPublic: 1 }), true)
+  assert.equal(policy.isPublicMenu({ menuType: 1, isPublic: 1 }), false)
+  assert.equal(policy.isPublicMenu({ menuType: 3, isPublic: 1 }), false)
+  assert.equal(policy.isPublicMenu({ menuType: 2, isPublic: 0 }), false)
+  const publicTree = [{ id: 20, parentId: 0, menuName: 'Portal', menuType: 1, sortOrder: 0, visible: 1, status: 1, builtin: 0, children: [
+    { id: 21, parentId: 20, menuName: 'Public page', menuType: 2, routePath: 'reports/public', sortOrder: 0, visible: 1, status: 1, builtin: 0, isPublic: 1 },
+  ] }]
+  assert.deepEqual([...policy.publicMenuIds(publicTree)], [21])
+  assert.deepEqual([...policy.publicMenuIds(tree)], [])
+})
+
+test('system management nodes are identified and misconfigured public flags stay ineffective', () => {
+  assert.equal(policy.isSystemManagedRoute('system'), true)
+  assert.equal(policy.isSystemManagedRoute('system/'), true)
+  assert.equal(policy.isSystemManagedRoute('system/user'), true)
+  assert.equal(policy.isSystemManagedRoute('reports/system'), false)
+  assert.equal(policy.isSystemManagedRoute('system-other'), false)
+  assert.equal(policy.isSystemManagedRoute(null), false)
+  assert.equal(policy.isSystemManagedMenu({ id: 2, i18nKey: '', routePath: '' }), true)
+  assert.equal(policy.isSystemManagedMenu({ id: 9, i18nKey: 'menu.system', routePath: '' }), true)
+  assert.equal(policy.isSystemManagedMenu({ id: 9, i18nKey: '', routePath: 'system/report' }), true)
+  assert.equal(policy.isSystemManagedMenu({ id: 9, i18nKey: 'menu.reports', routePath: 'reports/list' }), false)
+  assert.equal(policy.isSystemManagedDraft({ parentId: 0, i18nKey: '', routePath: 'reports/list' }, tree), false)
+  assert.equal(policy.isSystemManagedDraft({ parentId: 3, i18nKey: '', routePath: 'reports/list' }, tree), true)
+  assert.deepEqual([...policy.systemManagedMenuIds(tree)].sort((a, b) => a - b), [2, 3, 5, 6, 8, 12])
+  const misconfigured = structuredClone(tree)
+  misconfigured[0].children[0].isPublic = 1
+  misconfigured.push({ id: 20, parentId: 0, menuName: 'Portal', menuType: 1, sortOrder: 1, visible: 1, status: 1, builtin: 0, children: [
+    { id: 21, parentId: 20, menuName: 'Public page', menuType: 2, routePath: 'reports/public', sortOrder: 0, visible: 1, status: 1, builtin: 0, isPublic: 1 },
+  ] })
+  assert.deepEqual([...policy.publicMenuIds(misconfigured)], [21])
+})
+
 test('selection is scoped to owned permissions with ancestor pruning', () => {
   assert.deepEqual([...policy.selectableMenuIds(tree, ['admin'], [])].sort((a, b) => a - b), [2, 3, 5, 6, 8, 12])
   assert.deepEqual([...policy.selectableMenuIds(tree, [], ['user:list', 'user:delete'])].sort((a, b) => a - b), [2, 3, 6])
   assert.deepEqual([...policy.selectableMenuIds(tree, [], ['user:delete'])].sort((a, b) => a - b), [2])
   assert.deepEqual([...policy.selectableMenuIds(tree, [], ['role:grant'])].sort((a, b) => a - b), [2])
+})
+
+test('public menus stay visible as ancestors but are not manually selectable', () => {
+  const publicTree = [{ id: 20, parentId: 0, menuName: 'Portal', menuType: 1, sortOrder: 0, visible: 1, status: 1, builtin: 0, children: [
+    { id: 21, parentId: 20, menuName: 'Public page', menuType: 2, routePath: 'reports/public', sortOrder: 0, visible: 1, status: 1, builtin: 0, isPublic: 1, children: [
+      { id: 22, parentId: 21, menuName: 'Export', menuType: 3, permission: 'report:export', sortOrder: 0, visible: 1, status: 1, builtin: 0 },
+    ] },
+  ] }]
+  assert.deepEqual([...policy.selectableMenuIds(publicTree, ['admin'], [])].sort((a, b) => a - b), [20, 22])
+  assert.deepEqual([...policy.selectableMenuIds(publicTree, [], ['report:export'])].sort((a, b) => a - b), [20, 22])
+  assert.deepEqual([...policy.selectableMenuIds(publicTree, [], [])].sort((a, b) => a - b), [20])
+  assert.equal(policy.canGrantMenuSelection(publicTree, [20, 22], [], ['report:export']), true)
+  assert.equal(policy.canGrantMenuSelection(publicTree, [21], [], []), false)
+  const misconfigured = structuredClone(tree)
+  misconfigured[0].children[0].isPublic = 1
+  assert.deepEqual([...policy.selectableMenuIds(misconfigured, ['admin'], [])].sort((a, b) => a - b), [2, 3, 5, 6, 8, 12])
 })
 
 test('checking cascades to selectable descendants and ancestors; unchecking prunes empties', () => {

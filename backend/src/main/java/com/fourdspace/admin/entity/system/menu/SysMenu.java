@@ -27,6 +27,7 @@ public class SysMenu {
     private Integer visible;
     private Integer status;
     private Integer builtin;
+    private Integer isPublic;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
     @TableField(fill = FieldFill.INSERT_UPDATE)
