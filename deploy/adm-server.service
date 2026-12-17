@@ -1,0 +1,15 @@
+[Unit]
+Description=ADM Server Service
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/adm-projects/backend
+ExecStart=/usr/bin/java -Xms2048m -Xmx8092m -Duser.timezone=Asia/Shanghai -Dfile.encoding=UTF-8 -Dlogging.file.name=/home/adm-projects/backend/logs/app.log -jar /home/adm-projects/backend/bi-server-1.0.jar --spring.profiles.active=prod --spring.config.additional-location=optional:file:/home/adm-projects/backend/config/ 
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
