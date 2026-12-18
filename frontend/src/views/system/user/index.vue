@@ -40,7 +40,7 @@ import { usePageAccess } from '@/composables/usePageAccess'
 import { useMenuIcon } from '@/composables/useMenuIcon'
 import { useDict } from '@/composables/useDict'
 import { canDeleteUser, passwordError, passwordStrengthError, userStatusPayload } from '@/utils/role-management'
-import { buildDeptFilterOptions, buildDeptSelectOptions, buildDeptTree, findDept } from '@/utils/dept-management'
+import { buildDeptFilterOptions, buildDeptSelectOptions, buildDeptTree, deptDisplayName, findDept } from '@/utils/dept-management'
 import type { DeptTreeOption } from '@/utils/dept-management'
 import { readExportError, saveBlob } from '@/utils/audit-log'
 import DictTag from '@/components/DictTag.vue'
@@ -297,9 +297,9 @@ const columns = computed<DataTableColumns<SysUser>>(() => {
       key: 'deptName',
       width: 150,
       render: (row) => {
-        if (!row.deptName && !row.deptCode) return '-'
+        if (!row.deptName && !row.deptNameEn && !row.deptCode) return '-'
         return h('div', { class: 'flex min-w-0 flex-col leading-tight' }, [
-          h('span', { class: 'break-words' }, row.deptName || '-'),
+          h('span', { class: 'break-words' }, deptDisplayName(row, i18n.global.locale.value) || '-'),
           row.deptCode ? h('span', { class: 'break-all text-xs opacity-60' }, row.deptCode) : null,
         ])
       },

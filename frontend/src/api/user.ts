@@ -11,6 +11,7 @@ export interface SysUser {
   email?: string
   deptId?: number | null
   deptName?: string | null
+  deptNameEn?: string | null
   deptCode?: string | null
   remark?: string
   password?: string

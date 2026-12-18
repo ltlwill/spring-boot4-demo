@@ -65,6 +65,10 @@ public class SysUser implements Serializable {
     @TableField(exist = false)
     private String deptName;
 
+    @Schema(description = "所属部门英文名称")
+    @TableField(exist = false)
+    private String deptNameEn;
+
     @Schema(description = "所属部门编码")
     @TableField(exist = false)
     private String deptCode;

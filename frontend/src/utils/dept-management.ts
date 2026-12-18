@@ -42,8 +42,8 @@ export function deptPayload(draft: DeptDraft, original?: SysDept): DeptDraft | D
   return original ? { ...payload, id: original.id, version: original.version } : payload
 }
 
-export function deptDisplayName(dept: Pick<SysDept, 'deptName' | 'deptNameEn'>, locale = 'zh-CN'): string {
-  return locale === 'en-US' ? dept.deptNameEn?.trim() || dept.deptName : dept.deptName
+export function deptDisplayName(dept: { deptName?: string | null; deptNameEn?: string | null }, locale = 'zh-CN'): string {
+  return locale === 'en-US' ? dept.deptNameEn?.trim() || dept.deptName || '' : dept.deptName || ''
 }
 
 function compareDept(a: SysDept, b: SysDept): number {

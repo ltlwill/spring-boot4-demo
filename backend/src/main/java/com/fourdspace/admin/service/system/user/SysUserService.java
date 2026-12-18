@@ -550,6 +550,7 @@ public class SysUserService {
             SysDept dept = user.getDeptId() == null ? null : deptMap.get(user.getDeptId());
             user.setDeptCode(dept == null ? null : dept.getDeptCode());
             user.setDeptName(dept == null ? null : dept.getDeptName());
+            user.setDeptNameEn(dept == null ? null : dept.getDeptNameEn());
         }
     }
 

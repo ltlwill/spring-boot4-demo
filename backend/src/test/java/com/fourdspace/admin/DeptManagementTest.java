@@ -223,7 +223,9 @@ class DeptManagementTest {
         long hq = deptIdByCode("HQ");
         assertCode(request("POST", "/depts", admin, deptBody(null, hq, "DEV", "研发部", 1, 1, null)), 200);
         long dev = deptIdByCode("DEV");
-        assertCode(request("POST", "/depts", admin, deptBody(null, dev, "TEAM", "平台组", 1, 1, null)), 200);
+        Map<String, Object> teamBody = deptBody(null, dev, "TEAM", "平台组", 1, 1, null);
+        teamBody.put("deptNameEn", "Platform Team");
+        assertCode(request("POST", "/depts", admin, teamBody), 200);
         long team = deptIdByCode("TEAM");
 
         JSONObject user1 = request("POST", "/users", admin, userBody("deptuser1", "13800138101", team, null));
@@ -242,11 +244,13 @@ class DeptManagementTest {
                 .filter(item -> "deptuser1".equals(item.getStr("username"))).findFirst().orElseThrow();
         assertThat(first.getLong("deptId")).isEqualTo(team);
         assertThat(first.getStr("deptName")).isEqualTo("平台组");
+        assertThat(first.getStr("deptNameEn")).isEqualTo("Platform Team");
         assertThat(first.getStr("deptCode")).isEqualTo("TEAM");
 
         JSONObject single = request("GET", "/users/" + first.getLong("id"), admin, null);
         assertCode(single, 200);
         assertThat(single.getJSONObject("data").getStr("deptName")).isEqualTo("平台组");
+        assertThat(single.getJSONObject("data").getStr("deptNameEn")).isEqualTo("Platform Team");
 
         byte[] export = exportRequest("/users/export?deptId=" + dev, admin);
         List<ExcelSupport.SheetRow<UserExportRow>> exported =
