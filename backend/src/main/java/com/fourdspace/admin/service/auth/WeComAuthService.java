@@ -8,6 +8,8 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HttpUtil;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import com.fourdspace.admin.audit.AuditLogRecorder;
+import com.fourdspace.admin.audit.LoginAuthType;
 import com.fourdspace.admin.common.exception.BusinessException;
 import com.fourdspace.admin.config.WeComProperties;
 import com.fourdspace.admin.entity.system.user.SysUser;
@@ -46,6 +48,7 @@ public class WeComAuthService {
 
     private final WeComProperties properties;
     private final SysUserService sysUserService;
+    private final AuditLogRecorder auditLogRecorder;
 
     /**
      * 企业微信登录是否已正确配置。
@@ -105,6 +108,7 @@ public class WeComAuthService {
         }
 
         StpUtil.login(user.getId());
+        auditLogRecorder.recordLoginSuccess(user.getId(), user.getUsername(), LoginAuthType.WECOM);
         SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
         Map<String, Object> loginResult = new HashMap<>(4);
         loginResult.put("tokenName", tokenInfo.getTokenName());

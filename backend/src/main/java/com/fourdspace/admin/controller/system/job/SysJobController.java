@@ -3,6 +3,8 @@ package com.fourdspace.admin.controller.system.job;
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.fourdspace.admin.audit.annotation.OperLog;
+import com.fourdspace.admin.audit.annotation.OperType;
 import com.fourdspace.admin.common.api.R;
 import com.fourdspace.admin.dto.system.job.JobHandlerVO;
 import com.fourdspace.admin.dto.system.job.JobRequest;
@@ -53,6 +55,7 @@ public class SysJobController {
 
     @Operation(summary = "新增定时任务")
     @SaCheckPermission("job:add")
+    @OperLog(module = "定时任务", action = "新增定时任务", type = OperType.CREATE)
     @PostMapping
     public R<Boolean> create(@Valid @RequestBody JobRequest request) {
         return R.ok(jobService.createJob(request));
@@ -60,6 +63,7 @@ public class SysJobController {
 
     @Operation(summary = "修改定时任务（实时重排调度）")
     @SaCheckPermission("job:update")
+    @OperLog(module = "定时任务", action = "修改定时任务", type = OperType.UPDATE)
     @PutMapping
     public R<Boolean> update(@Valid @RequestBody JobRequest request) {
         return R.ok(jobService.updateJob(request));
@@ -67,6 +71,7 @@ public class SysJobController {
 
     @Operation(summary = "删除定时任务（连同执行历史）")
     @SaCheckPermission("job:delete")
+    @OperLog(module = "定时任务", action = "删除定时任务", type = OperType.DELETE)
     @DeleteMapping("/{id}")
     public R<Boolean> remove(@PathVariable long id) {
         return R.ok(jobService.removeJob(id));
@@ -74,6 +79,7 @@ public class SysJobController {
 
     @Operation(summary = "启用或停用定时任务")
     @SaCheckPermission("job:update")
+    @OperLog(module = "定时任务", action = "启停定时任务", type = OperType.UPDATE)
     @PutMapping("/{id}/status")
     public R<Boolean> setStatus(@PathVariable long id, @Valid @RequestBody JobStatusRequest request) {
         return R.ok(jobService.setStatus(id, request.status()));
@@ -81,6 +87,7 @@ public class SysJobController {
 
     @Operation(summary = "立即执行一次（异步）")
     @SaCheckPermission("job:run")
+    @OperLog(module = "定时任务", action = "立即执行定时任务", type = OperType.OTHER)
     @PostMapping("/{id}/run")
     public R<Boolean> runOnce(@PathVariable long id) {
         return R.ok(jobService.runOnce(id));

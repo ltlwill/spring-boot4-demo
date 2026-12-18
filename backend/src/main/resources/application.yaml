@@ -191,3 +191,27 @@ ai:
   # 组装上下文时携带的历史消息条数（不含系统提示词）
   context-messages: 20
   system-prompt: ${AI_SYSTEM_PROMPT:你是一个专业、严谨的企业智能助手，请使用简体中文回答。}
+
+# -------------------------------------------------------------------
+# 审计日志（操作日志与登录日志）
+# oper-log.enabled / login-log.enabled：采集开关，关闭后仅停止写入，
+#   已有日志的查询、详情、删除、清理、导出不受影响；支持环境变量覆盖。
+# retention-days：日志保留天数（供清理任务读取）。
+# trusted-proxies：仅当直连地址命中时才解析 X-Forwarded-For / X-Real-IP。
+# -------------------------------------------------------------------
+adm:
+  audit:
+    oper-log:
+      enabled: ${ADM_AUDIT_OPER_LOG_ENABLED:true}
+    login-log:
+      enabled: ${ADM_AUDIT_LOGIN_LOG_ENABLED:true}
+    retention-days: ${ADM_AUDIT_RETENTION_DAYS:180}
+    max-param-length: 2000
+    max-message-length: 500
+    max-error-length: 1000
+    trusted-proxies: []
+    async:
+      core-pool-size: 2
+      max-pool-size: 4
+      queue-capacity: 1000
+      await-termination-seconds: 5

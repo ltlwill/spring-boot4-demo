@@ -1,3 +1,6 @@
+DROP TABLE IF EXISTS sys_config;
+DROP TABLE IF EXISTS sys_oper_log;
+DROP TABLE IF EXISTS sys_login_log;
 DROP TABLE IF EXISTS sys_dict_item;
 DROP TABLE IF EXISTS sys_dict_type;
 DROP TABLE IF EXISTS sys_role_menu;
@@ -100,3 +103,31 @@ INSERT INTO sys_dict_type (id, dict_code, dict_name, dict_name_en, status, sort_
 INSERT INTO sys_dict_item (id, dict_id, item_value, item_label, item_label_en, tag_type, status, sort_order) VALUES
 (1, 1, '1', '启用', 'Enabled', 'success', 1, 1),
 (2, 1, '0', '禁用', 'Disabled', 'default', 1, 2);
+CREATE TABLE sys_oper_log (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT, username VARCHAR(64), module VARCHAR(64), action VARCHAR(64),
+    oper_type TINYINT, method VARCHAR(255), request_method VARCHAR(10), request_url VARCHAR(500),
+    request_params TEXT, status TINYINT, response_message VARCHAR(500), error_message VARCHAR(1000),
+    client_ip VARCHAR(64), user_agent VARCHAR(500), duration_ms BIGINT, oper_time DATETIME
+);
+CREATE TABLE sys_login_log (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT, username VARCHAR(64), event_type TINYINT, auth_type TINYINT,
+    status TINYINT, message VARCHAR(500), client_ip VARCHAR(64), user_agent VARCHAR(500),
+    login_time DATETIME
+);
+CREATE TABLE sys_config (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    config_key VARCHAR(128) NOT NULL UNIQUE,
+    config_value VARCHAR(500) NOT NULL,
+    value_type VARCHAR(16) NOT NULL DEFAULT 'string',
+    config_group VARCHAR(64) NOT NULL,
+    config_name VARCHAR(64) NOT NULL,
+    config_name_en VARCHAR(64),
+    description VARCHAR(255),
+    description_en VARCHAR(255),
+    sort_order INT NOT NULL DEFAULT 0,
+    update_by BIGINT,
+    create_time DATETIME,
+    update_time DATETIME
+);

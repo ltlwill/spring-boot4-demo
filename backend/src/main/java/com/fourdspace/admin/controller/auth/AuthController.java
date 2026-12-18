@@ -4,6 +4,10 @@ import cn.dev33.satoken.stp.SaTokenInfo;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 import cn.hutool.core.util.StrUtil;
+import com.fourdspace.admin.audit.AuditLogRecorder;
+import com.fourdspace.admin.audit.LoginAuthType;
+import com.fourdspace.admin.audit.annotation.OperLog;
+import com.fourdspace.admin.audit.annotation.OperType;
 import com.fourdspace.admin.common.api.R;
 import com.fourdspace.admin.common.exception.BusinessException;
 import com.fourdspace.admin.config.AuthProperties;
@@ -53,11 +57,19 @@ public class AuthController {
     private final AuthProperties authProperties;
     private final SysMenuService menuService;
     private final SysUserService userService;
+    private final AuditLogRecorder auditLogRecorder;
 
     @Operation(summary = "登录", description = "登录成功后返回 Sa-Token 令牌，后续请求需在请求头携带该令牌")
     @PostMapping("/login")
     public R<Map<String, Object>> login(@Valid @RequestBody LoginRequest request) {
-        SysUser user = userService.authenticate(request.getUsername(), request.getPassword());
+        SysUser user;
+        try {
+            user = userService.authenticate(request.getUsername(), request.getPassword());
+        } catch (RuntimeException e) {
+            String message = e instanceof BusinessException ? e.getMessage() : "登录失败，请稍后重试";
+            auditLogRecorder.recordLoginFailure(request.getUsername(), LoginAuthType.PASSWORD, message);
+            throw e;
+        }
         if (Boolean.TRUE.equals(request.getRememberMe())) {
             long rememberMeSeconds = authProperties.autoLoginSeconds();
             StpUtil.login(user.getId(), new SaLoginParameter()
@@ -67,6 +79,7 @@ public class AuthController {
             StpUtil.login(user.getId());
         }
 
+        auditLogRecorder.recordLoginSuccess(user.getId(), user.getUsername(), LoginAuthType.PASSWORD);
         SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
         Map<String, Object> data = new HashMap<>(4);
         data.put("tokenName", tokenInfo.getTokenName());
@@ -77,6 +90,7 @@ public class AuthController {
     }
 
     @Operation(summary = "当前登录用户修改密码", description = "校验当前密码后设置新密码，保留当前会话并注销该账号在其他设备的会话")
+    @OperLog(module = "认证管理", action = "修改密码", type = OperType.UPDATE)
     @PutMapping("/password")
     public R<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         long userId = StpUtil.getLoginIdAsLong();
@@ -102,7 +116,21 @@ public class AuthController {
     @Operation(summary = "登出", description = "注销当前登录会话")
     @PostMapping("/logout")
     public R<Void> logout() {
+        Long userId = null;
+        String username = null;
+        try {
+            if (StpUtil.isLogin()) {
+                userId = StpUtil.getLoginIdAsLong();
+                SysUser current = userService.getById(userId);
+                username = current == null ? null : current.getUsername();
+            }
+        } catch (Exception e) {
+            log.warn("登出时获取当前用户失败: {}", e.getMessage());
+        }
         StpUtil.logout();
+        if (userId != null) {
+            auditLogRecorder.recordLogout(userId, username);
+        }
         return R.ok("登出成功", null);
     }
 
@@ -154,7 +182,9 @@ public class AuthController {
                                               @RequestParam(required = false) String state) {
         String returnUrl = weComAuthService.consumeState(state);
         if (returnUrl == null) {
-            return redirect(errorRedirect(weComProperties.getFrontendLoginUrl(), "登录状态已过期，请重新扫码"));
+            String message = "登录状态已过期，请重新扫码";
+            auditLogRecorder.recordLoginFailure(null, LoginAuthType.WECOM, message);
+            return redirect(errorRedirect(weComProperties.getFrontendLoginUrl(), message));
         }
         try {
             if (StrUtil.isBlank(code)) {
@@ -163,19 +193,30 @@ public class AuthController {
             return redirect(weComAuthService.handleCallback(code, returnUrl));
         } catch (BusinessException e) {
             log.warn("企业微信扫码登录失败: {}", e.getMessage());
+            auditLogRecorder.recordLoginFailure(null, LoginAuthType.WECOM, e.getMessage());
             return redirect(errorRedirect(returnUrl, e.getMessage()));
         } catch (Exception e) {
             log.error("企业微信扫码登录异常", e);
-            return redirect(errorRedirect(returnUrl, "企业微信登录失败，请稍后重试"));
+            String message = "企业微信登录失败，请稍后重试";
+            auditLogRecorder.recordLoginFailure(null, LoginAuthType.WECOM, message);
+            return redirect(errorRedirect(returnUrl, message));
         }
     }
 
     @Operation(summary = "企业微信一次性凭证换取登录令牌")
     @GetMapping("/wecom/exchange")
     public R<Map<String, Object>> wecomExchange(@RequestParam String ticket) {
-        Map<String, Object> data = weComAuthService.exchangeTicket(ticket);
+        Map<String, Object> data;
+        try {
+            data = weComAuthService.exchangeTicket(ticket);
+        } catch (RuntimeException e) {
+            auditLogRecorder.recordLoginFailure(null, LoginAuthType.WECOM, "登录凭证换取失败，请重新扫码");
+            throw e;
+        }
         if (data == null) {
-            throw new BusinessException("登录凭证已失效，请重新扫码");
+            String message = "登录凭证已失效，请重新扫码";
+            auditLogRecorder.recordLoginFailure(null, LoginAuthType.WECOM, message);
+            throw new BusinessException(message);
         }
         return R.ok("登录成功", data);
     }

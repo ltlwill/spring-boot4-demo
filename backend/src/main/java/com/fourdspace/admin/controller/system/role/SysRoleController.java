@@ -4,6 +4,8 @@ import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.annotation.SaMode;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.fourdspace.admin.audit.annotation.OperLog;
+import com.fourdspace.admin.audit.annotation.OperType;
 import com.fourdspace.admin.common.api.R;
 import com.fourdspace.admin.dto.system.role.RoleMenusRequest;
 import com.fourdspace.admin.dto.system.role.RoleRequest;
@@ -41,18 +43,21 @@ public class SysRoleController {
     }
 
     @SaCheckPermission("role:add")
+    @OperLog(module = "角色管理", action = "新增角色", type = OperType.CREATE)
     @PostMapping
     public R<Boolean> create(@Valid @RequestBody RoleRequest request) {
         return R.ok(roleService.create(request));
     }
 
     @SaCheckPermission("role:update")
+    @OperLog(module = "角色管理", action = "修改角色", type = OperType.UPDATE)
     @PutMapping
     public R<Boolean> update(@Valid @RequestBody RoleRequest request) {
         return R.ok(roleService.update(request));
     }
 
     @SaCheckPermission("role:delete")
+    @OperLog(module = "角色管理", action = "删除角色", type = OperType.DELETE)
     @DeleteMapping("/{id}")
     public R<Boolean> remove(@PathVariable long id) {
         return R.ok(roleService.remove(id));
@@ -65,6 +70,7 @@ public class SysRoleController {
     }
 
     @SaCheckPermission("role:grant")
+    @OperLog(module = "角色管理", action = "角色授权", type = OperType.GRANT)
     @PutMapping("/{id}/menus")
     public R<Boolean> grantMenus(@PathVariable long id, @Valid @RequestBody RoleMenusRequest request) {
         return R.ok(roleService.grantMenus(id, request));

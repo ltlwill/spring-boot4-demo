@@ -242,3 +242,47 @@ FROM `sys_dict_type` t
 WHERE t.`dict_code` = 'common_gender' AND t.`deleted` = 0
   AND NOT EXISTS (SELECT 1 FROM `sys_dict_item` i
                   WHERE i.`dict_id` = t.`id` AND i.`item_value` = '2' AND i.`deleted` = 0);
+
+-- -------------------------------------------------------------------
+-- 审计日志（操作日志 / 登录日志）
+-- -------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sys_oper_log` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `user_id` BIGINT DEFAULT NULL COMMENT '操作人用户 ID',
+    `username` VARCHAR(64) DEFAULT NULL COMMENT '操作人账号',
+    `module` VARCHAR(64) DEFAULT NULL COMMENT '业务模块',
+    `action` VARCHAR(64) DEFAULT NULL COMMENT '操作动作',
+    `oper_type` TINYINT DEFAULT NULL COMMENT '操作类型：1-新增，2-修改，3-删除，4-授权，5-导出，6-其他',
+    `method` VARCHAR(255) DEFAULT NULL COMMENT '后端方法（类名.方法名）',
+    `request_method` VARCHAR(10) DEFAULT NULL COMMENT 'HTTP 请求方式',
+    `request_url` VARCHAR(500) DEFAULT NULL COMMENT '请求路径（仅 URI 路径）',
+    `request_params` TEXT DEFAULT NULL COMMENT '请求参数（已脱敏、截断）',
+    `status` TINYINT DEFAULT NULL COMMENT '执行结果：1-成功，0-失败',
+    `response_message` VARCHAR(500) DEFAULT NULL COMMENT '结果说明',
+    `error_message` VARCHAR(1000) DEFAULT NULL COMMENT '错误信息（简短业务消息）',
+    `client_ip` VARCHAR(64) DEFAULT NULL COMMENT '客户端 IP',
+    `user_agent` VARCHAR(500) DEFAULT NULL COMMENT 'User-Agent',
+    `duration_ms` BIGINT DEFAULT NULL COMMENT '耗时（毫秒）',
+    `oper_time` DATETIME DEFAULT NULL COMMENT '操作时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_oper_log_time` (`oper_time`),
+    KEY `idx_oper_log_user` (`user_id`),
+    KEY `idx_oper_log_username` (`username`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '操作日志';
+
+CREATE TABLE IF NOT EXISTS `sys_login_log` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `user_id` BIGINT DEFAULT NULL COMMENT '用户 ID（登录失败时可能为空）',
+    `username` VARCHAR(64) DEFAULT NULL COMMENT '账号',
+    `event_type` TINYINT DEFAULT NULL COMMENT '事件类型：1-登录，2-退出',
+    `auth_type` TINYINT DEFAULT NULL COMMENT '认证方式：1-账号密码，2-企业微信，3-会话',
+    `status` TINYINT DEFAULT NULL COMMENT '结果：1-成功，0-失败',
+    `message` VARCHAR(500) DEFAULT NULL COMMENT '说明（已脱敏、截断）',
+    `client_ip` VARCHAR(64) DEFAULT NULL COMMENT '客户端 IP',
+    `user_agent` VARCHAR(500) DEFAULT NULL COMMENT 'User-Agent',
+    `login_time` DATETIME DEFAULT NULL COMMENT '事件时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_login_log_time` (`login_time`),
+    KEY `idx_login_log_user` (`user_id`),
+    KEY `idx_login_log_username` (`username`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '登录日志';

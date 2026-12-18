@@ -3,6 +3,8 @@ package com.fourdspace.admin.controller.ai;
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.fourdspace.admin.audit.annotation.OperLog;
+import com.fourdspace.admin.audit.annotation.OperType;
 import com.fourdspace.admin.common.api.R;
 import com.fourdspace.admin.dto.ai.AvailableProviderVO;
 import com.fourdspace.admin.dto.ai.ModelRequest;
@@ -55,6 +57,7 @@ public class AiProviderController {
 
     @Operation(summary = "新增供应商")
     @SaCheckPermission("ai:provider:add")
+    @OperLog(module = "AI 模型配置", action = "新增供应商", type = OperType.CREATE)
     @PostMapping
     public R<Boolean> create(@Valid @RequestBody ProviderRequest request) {
         return R.ok(providerService.create(request));
@@ -62,6 +65,7 @@ public class AiProviderController {
 
     @Operation(summary = "修改供应商", description = "apiKey 留空表示保持不变，clearApiKey=true 表示清除")
     @SaCheckPermission("ai:provider:update")
+    @OperLog(module = "AI 模型配置", action = "修改供应商", type = OperType.UPDATE)
     @PutMapping
     public R<Boolean> update(@Valid @RequestBody ProviderRequest request) {
         return R.ok(providerService.update(request));
@@ -69,6 +73,7 @@ public class AiProviderController {
 
     @Operation(summary = "删除供应商（连同模型）")
     @SaCheckPermission("ai:provider:delete")
+    @OperLog(module = "AI 模型配置", action = "删除供应商", type = OperType.DELETE)
     @DeleteMapping("/{id}")
     public R<Boolean> remove(@PathVariable long id) {
         return R.ok(providerService.remove(id));
@@ -83,6 +88,7 @@ public class AiProviderController {
 
     @Operation(summary = "新增模型")
     @SaCheckPermission("ai:provider:update")
+    @OperLog(module = "AI 模型配置", action = "新增模型", type = OperType.CREATE)
     @PostMapping("/{id}/models")
     public R<Boolean> createModel(@PathVariable long id, @Valid @RequestBody ModelRequest request) {
         return R.ok(providerService.createModel(id, request));
@@ -90,6 +96,7 @@ public class AiProviderController {
 
     @Operation(summary = "修改模型")
     @SaCheckPermission("ai:provider:update")
+    @OperLog(module = "AI 模型配置", action = "修改模型", type = OperType.UPDATE)
     @PutMapping("/{id}/models")
     public R<Boolean> updateModel(@PathVariable long id, @Valid @RequestBody ModelRequest request) {
         return R.ok(providerService.updateModel(id, request));
@@ -97,6 +104,7 @@ public class AiProviderController {
 
     @Operation(summary = "删除模型")
     @SaCheckPermission("ai:provider:update")
+    @OperLog(module = "AI 模型配置", action = "删除模型", type = OperType.DELETE)
     @DeleteMapping("/{id}/models/{modelId}")
     public R<Boolean> removeModel(@PathVariable long id, @PathVariable long modelId) {
         return R.ok(providerService.removeModel(id, modelId));
@@ -104,6 +112,7 @@ public class AiProviderController {
 
     @Operation(summary = "测试供应商连接")
     @SaCheckPermission("ai:provider:test")
+    @OperLog(module = "AI 模型配置", action = "测试供应商连接", type = OperType.OTHER)
     @PostMapping("/{id}/test")
     public R<ProviderTestVO> test(@PathVariable long id) {
         return R.ok(providerService.test(id));

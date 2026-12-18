@@ -2,6 +2,8 @@ package com.fourdspace.admin.controller.ai;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.fourdspace.admin.audit.annotation.OperLog;
+import com.fourdspace.admin.audit.annotation.OperType;
 import com.fourdspace.admin.common.api.R;
 import com.fourdspace.admin.dto.ai.ChatRequest;
 import com.fourdspace.admin.dto.ai.ConversationVO;
@@ -58,6 +60,7 @@ public class AiChatController {
 
     @Operation(summary = "重命名会话")
     @SaCheckPermission("ai:chat")
+    @OperLog(module = "AI 对话", action = "重命名会话", type = OperType.UPDATE)
     @PutMapping("/conversations/{id}/title")
     public R<Boolean> renameConversation(@PathVariable long id, @Valid @RequestBody RenameConversationRequest request) {
         return R.ok(chatService.renameConversation(id, request.title()));
@@ -65,6 +68,7 @@ public class AiChatController {
 
     @Operation(summary = "更新会话所选模型")
     @SaCheckPermission("ai:chat")
+    @OperLog(module = "AI 对话", action = "更新会话模型", type = OperType.UPDATE)
     @PutMapping("/conversations/{id}/model")
     public R<Boolean> updateConversationModel(@PathVariable long id,
                                               @Valid @RequestBody UpdateConversationModelRequest request) {
@@ -73,6 +77,7 @@ public class AiChatController {
 
     @Operation(summary = "删除会话")
     @SaCheckPermission("ai:chat")
+    @OperLog(module = "AI 对话", action = "删除会话", type = OperType.DELETE)
     @DeleteMapping("/conversations/{id}")
     public R<Boolean> removeConversation(@PathVariable long id) {
         return R.ok(chatService.removeConversation(id));
@@ -80,6 +85,7 @@ public class AiChatController {
 
     @Operation(summary = "删除单条用户消息")
     @SaCheckPermission("ai:chat")
+    @OperLog(module = "AI 对话", action = "删除消息", type = OperType.DELETE)
     @DeleteMapping("/messages/{id}")
     public R<Boolean> removeMessage(@PathVariable long id) {
         return R.ok(chatService.removeMessage(id));

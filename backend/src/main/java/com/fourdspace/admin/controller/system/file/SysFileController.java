@@ -4,6 +4,8 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.fourdspace.admin.audit.annotation.OperLog;
+import com.fourdspace.admin.audit.annotation.OperType;
 import com.fourdspace.admin.common.api.R;
 import com.fourdspace.admin.common.storage.FileProperties;
 import com.fourdspace.admin.common.storage.FileSignature;
@@ -76,6 +78,7 @@ public class SysFileController {
 
     @Operation(summary = "上传文件")
     @SaCheckPermission("file:upload")
+    @OperLog(module = "文件管理", action = "上传文件", type = OperType.CREATE)
     @PostMapping("/upload")
     public R<SysFile> upload(@RequestParam("file") MultipartFile file,
                              @RequestParam(required = false) String bizType,
@@ -105,6 +108,7 @@ public class SysFileController {
 
     @Operation(summary = "重命名文件（扩展名不可修改）")
     @SaCheckPermission("file:update")
+    @OperLog(module = "文件管理", action = "重命名文件", type = OperType.UPDATE)
     @PutMapping("/{id}")
     public R<Boolean> rename(@PathVariable long id, @Valid @RequestBody FileRenameRequest request) {
         return R.ok(fileService.rename(id, request));
@@ -112,6 +116,7 @@ public class SysFileController {
 
     @Operation(summary = "删除文件")
     @SaCheckPermission("file:delete")
+    @OperLog(module = "文件管理", action = "删除文件", type = OperType.DELETE)
     @DeleteMapping("/{id}")
     public R<Boolean> remove(@PathVariable long id) {
         return R.ok(fileService.delete(id));
@@ -119,6 +124,7 @@ public class SysFileController {
 
     @Operation(summary = "批量删除文件")
     @SaCheckPermission("file:delete")
+    @OperLog(module = "文件管理", action = "批量删除文件", type = OperType.DELETE)
     @PostMapping("/batch-delete")
     public R<Integer> batchRemove(@Valid @RequestBody FileBatchDeleteRequest request) {
         return R.ok(fileService.deleteBatch(request.ids()));

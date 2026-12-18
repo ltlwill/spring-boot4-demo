@@ -3,6 +3,8 @@ package com.fourdspace.admin.controller.system.user;
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.fourdspace.admin.audit.annotation.OperLog;
+import com.fourdspace.admin.audit.annotation.OperType;
 import com.fourdspace.admin.common.api.R;
 import com.fourdspace.admin.entity.system.user.SysUser;
 import com.fourdspace.admin.service.system.user.SysUserService;
@@ -60,6 +62,7 @@ public class SysUserController {
 
     @Operation(summary = "新增用户")
     @SaCheckPermission("user:add")
+    @OperLog(module = "用户管理", action = "新增用户", type = OperType.CREATE)
     @PostMapping
     public R<Boolean> save(@Valid @RequestBody UserRequest request) {
         return R.ok(sysUserService.createManagedUser(request));
@@ -67,6 +70,7 @@ public class SysUserController {
 
     @Operation(summary = "修改用户")
     @SaCheckPermission("user:update")
+    @OperLog(module = "用户管理", action = "修改用户", type = OperType.UPDATE)
     @PutMapping
     public R<Boolean> update(@Valid @RequestBody UserRequest request) {
         return R.ok(sysUserService.updateManagedUser(request));
@@ -74,6 +78,7 @@ public class SysUserController {
 
     @Operation(summary = "根据 ID 删除用户（逻辑删除）")
     @SaCheckPermission("user:delete")
+    @OperLog(module = "用户管理", action = "删除用户", type = OperType.DELETE)
     @DeleteMapping("/{id}")
     public R<Boolean> remove(@PathVariable Long id) {
         return R.ok(sysUserService.removeManagedUser(id));
@@ -81,6 +86,7 @@ public class SysUserController {
 
     @Operation(summary = "重置用户密码")
     @SaCheckPermission("user:reset-password")
+    @OperLog(module = "用户管理", action = "重置密码", type = OperType.UPDATE)
     @PutMapping("/{id}/password")
     public R<Boolean> resetPassword(@PathVariable long id, @Valid @RequestBody PasswordResetRequest request) {
         return R.ok(sysUserService.resetPassword(id, request.password()));
@@ -95,6 +101,7 @@ public class SysUserController {
 
     @Operation(summary = "分配用户角色")
     @SaCheckPermission("user:assign-role")
+    @OperLog(module = "用户管理", action = "分配用户角色", type = OperType.GRANT)
     @PutMapping("/{id}/roles")
     public R<Boolean> assignRoles(@PathVariable long id, @Valid @RequestBody UserRolesRequest request) {
         return R.ok(roleService.assign(id, request));

@@ -3,6 +3,8 @@ package com.fourdspace.admin.controller.system.dict;
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.fourdspace.admin.audit.annotation.OperLog;
+import com.fourdspace.admin.audit.annotation.OperType;
 import com.fourdspace.admin.common.api.R;
 import com.fourdspace.admin.dto.system.dict.DictItemRequest;
 import com.fourdspace.admin.dto.system.dict.DictOptionVO;
@@ -61,6 +63,7 @@ public class SysDictController {
 
     @Operation(summary = "新增字典类型")
     @SaCheckPermission("dict:add")
+    @OperLog(module = "数据字典", action = "新增字典类型", type = OperType.CREATE)
     @PostMapping
     public R<Boolean> create(@Valid @RequestBody DictTypeRequest request) {
         return R.ok(dictService.createType(request));
@@ -68,6 +71,7 @@ public class SysDictController {
 
     @Operation(summary = "修改字典类型")
     @SaCheckPermission("dict:update")
+    @OperLog(module = "数据字典", action = "修改字典类型", type = OperType.UPDATE)
     @PutMapping
     public R<Boolean> update(@Valid @RequestBody DictTypeRequest request) {
         return R.ok(dictService.updateType(request));
@@ -75,6 +79,7 @@ public class SysDictController {
 
     @Operation(summary = "删除字典类型（连同字典项）")
     @SaCheckPermission("dict:delete")
+    @OperLog(module = "数据字典", action = "删除字典类型", type = OperType.DELETE)
     @DeleteMapping("/{id}")
     public R<Boolean> remove(@PathVariable long id) {
         return R.ok(dictService.removeType(id));
@@ -82,6 +87,7 @@ public class SysDictController {
 
     @Operation(summary = "新增字典项")
     @SaCheckPermission("dict:update")
+    @OperLog(module = "数据字典", action = "新增字典项", type = OperType.CREATE)
     @PostMapping("/{id}/items")
     public R<Boolean> createItem(@PathVariable long id, @Valid @RequestBody DictItemRequest request) {
         return R.ok(dictService.createItem(id, request));
@@ -89,6 +95,7 @@ public class SysDictController {
 
     @Operation(summary = "修改字典项")
     @SaCheckPermission("dict:update")
+    @OperLog(module = "数据字典", action = "修改字典项", type = OperType.UPDATE)
     @PutMapping("/{id}/items")
     public R<Boolean> updateItem(@PathVariable long id, @Valid @RequestBody DictItemRequest request) {
         return R.ok(dictService.updateItem(id, request));
@@ -96,6 +103,7 @@ public class SysDictController {
 
     @Operation(summary = "删除字典项")
     @SaCheckPermission("dict:update")
+    @OperLog(module = "数据字典", action = "删除字典项", type = OperType.DELETE)
     @DeleteMapping("/{id}/items/{itemId}")
     public R<Boolean> removeItem(@PathVariable long id, @PathVariable long itemId) {
         return R.ok(dictService.removeItem(id, itemId));
