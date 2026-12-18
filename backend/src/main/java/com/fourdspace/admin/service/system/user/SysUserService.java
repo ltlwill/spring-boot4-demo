@@ -19,10 +19,12 @@ import com.fourdspace.admin.dto.system.excel.ExcelImportResult;
 import com.fourdspace.admin.dto.system.user.UserExportRow;
 import com.fourdspace.admin.dto.system.user.UserImportRow;
 import com.fourdspace.admin.dto.system.user.UserRequest;
+import com.fourdspace.admin.entity.system.dept.SysDept;
 import com.fourdspace.admin.entity.system.user.SysUser;
 import com.fourdspace.admin.mapper.system.role.SysRoleMapper;
 import com.fourdspace.admin.mapper.system.user.SysUserMapper;
 import com.fourdspace.admin.service.system.config.SysConfigService;
+import com.fourdspace.admin.service.system.dept.SysDeptService;
 import com.fourdspace.admin.service.system.role.SysRoleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -58,6 +60,7 @@ public class SysUserService {
     private final SysRoleService roleService;
     private final SysRoleMapper roleMapper;
     private final SysConfigService sysConfigService;
+    private final SysDeptService deptService;
 
     private static final int MAX_USERNAME_LENGTH = 64;
     private static final int MAX_NICKNAME_LENGTH = 64;
@@ -78,13 +81,12 @@ public class SysUserService {
      * @param status   状态过滤
      * @return 分页结果
      */
-    public IPage<SysUser> page(long current, long size, String username, String nickname, String phone, Integer status) {
-        return userMapper.selectPage(new Page<>(current, size), Wrappers.<SysUser>lambdaQuery()
-                .like(StrUtil.isNotBlank(username), SysUser::getUsername, StrUtil.trim(username))
-                .like(StrUtil.isNotBlank(nickname), SysUser::getNickname, StrUtil.trim(nickname))
-                .like(StrUtil.isNotBlank(phone), SysUser::getPhone, StrUtil.trim(phone))
-                .eq(status != null, SysUser::getStatus, status)
-                .orderByDesc(SysUser::getId));
+    public IPage<SysUser> page(long current, long size, String username, String nickname, String phone,
+                               Integer status, Long deptId) {
+        IPage<SysUser> page = userMapper.selectPage(new Page<>(current, size),
+                buildManagedQuery(username, nickname, phone, status, deptId).orderByDesc(SysUser::getId));
+        fillDeptInfo(page.getRecords());
+        return page;
     }
 
     /**
@@ -94,7 +96,11 @@ public class SysUserService {
      * @return 用户对象，不存在返回 null
      */
     public SysUser getById(long id) {
-        return userMapper.selectById(id);
+        SysUser user = userMapper.selectById(id);
+        if (user != null) {
+            fillDeptInfo(List.of(user));
+        }
+        return user;
     }
 
     /**
@@ -163,6 +169,7 @@ public class SysUserService {
         }
         validatePasswordLength(request.password());
         ensurePhoneAvailable(request.phone(), null);
+        SysDept dept = deptService.requireAssignableDept(request.deptId(), null);
         SysUser user = new SysUser();
         user.setUsername(request.username().trim());
         user.setNickname(StrUtil.trimToEmpty(request.nickname()));
@@ -170,6 +177,7 @@ public class SysUserService {
         user.setGender(request.gender() == null ? 0 : request.gender());
         user.setEmail(StrUtil.trimToNull(request.email()));
         user.setRemark(StrUtil.trimToNull(request.remark()));
+        user.setDeptId(dept == null ? null : dept.getId());
         user.setPassword(BCrypt.hashpw(request.password()));
         user.setStatus(request.status());
         user.setVersion(0);
@@ -198,6 +206,7 @@ public class SysUserService {
             throw new BusinessException("数据已变更，请刷新后重试");
         }
         ensurePhoneAvailable(request.phone(), request.id());
+        SysDept dept = deptService.requireAssignableDept(request.deptId(), existing.getDeptId());
         SysUser changed = new SysUser();
         changed.setId(request.id());
         changed.setVersion(request.version());
@@ -210,7 +219,8 @@ public class SysUserService {
                     .set(SysUser::getPhone, StrUtil.trimToNull(request.phone()))
                     .set(SysUser::getGender, request.gender() == null ? 0 : request.gender())
                     .set(SysUser::getEmail, StrUtil.trimToNull(request.email()))
-                    .set(SysUser::getRemark, StrUtil.trimToNull(request.remark()))) <= 0) {
+                    .set(SysUser::getRemark, StrUtil.trimToNull(request.remark()))
+                    .set(SysUser::getDeptId, dept == null ? null : dept.getId())) <= 0) {
                 throw new BusinessException("数据已变更，请刷新后重试");
             }
         } catch (DuplicateKeyException e) {
@@ -329,21 +339,19 @@ public class SysUserService {
         }
     }
 
-    public byte[] exportUsers(String username, String nickname, String phone, Integer status) {
+    public byte[] exportUsers(String username, String nickname, String phone, Integer status, Long deptId) {
         if (status != null && status != 0 && status != 1) {
             throw new BusinessException("状态参数不正确");
         }
-        LambdaQueryWrapper<SysUser> query = Wrappers.<SysUser>lambdaQuery()
-                .like(StrUtil.isNotBlank(username), SysUser::getUsername, StrUtil.trim(username))
-                .like(StrUtil.isNotBlank(nickname), SysUser::getNickname, StrUtil.trim(nickname))
-                .like(StrUtil.isNotBlank(phone), SysUser::getPhone, StrUtil.trim(phone))
-                .eq(status != null, SysUser::getStatus, status);
+        LambdaQueryWrapper<SysUser> query = buildManagedQuery(username, nickname, phone, status, deptId);
         Long count = userMapper.selectCount(query);
         if (count != null && count > ExcelSupport.MAX_EXPORT_ROWS) {
             throw new BusinessException("导出数据超过 " + ExcelSupport.MAX_EXPORT_ROWS + " 行，请缩小筛选范围后重试");
         }
         query.orderByDesc(SysUser::getId);
-        List<UserExportRow> rows = userMapper.selectList(query).stream()
+        List<SysUser> users = userMapper.selectList(query);
+        fillDeptInfo(users);
+        List<UserExportRow> rows = users.stream()
                 .map(this::toUserExportRow)
                 .toList();
         return ExcelSupport.write(rows, UserExportRow.class, ExcelConstants.SHEET_USER);
@@ -363,6 +371,7 @@ public class SysUserService {
             throw new BusinessException("导入文件没有可导入的数据");
         }
 
+        Map<String, SysDept> deptByCode = deptService.mapByCodeLowercase();
         Map<String, SysUser> existingByUsername = new HashMap<>();
         Map<String, SysUser> existingByPhone = new HashMap<>();
         for (SysUser user : userMapper.selectList(null)) {
@@ -437,6 +446,21 @@ public class SysUserService {
                 rowErrors.add("备注不能超过" + MAX_REMARK_LENGTH + "个字符");
             }
 
+            String deptCode = StrUtil.trimToNull(row.getDeptCode());
+            Long deptId = null;
+            if (deptCode != null) {
+                SysDept dept = deptByCode.get(deptCode.toLowerCase(Locale.ROOT));
+                if (dept == null) {
+                    rowErrors.add("部门编码不存在：" + deptCode);
+                } else {
+                    boolean keepsDisabled = existing != null && Objects.equals(existing.getDeptId(), dept.getId());
+                    if (!Objects.equals(dept.getStatus(), 1) && !keepsDisabled) {
+                        rowErrors.add("部门已禁用，不能分配用户：" + deptCode);
+                    }
+                    deptId = dept.getId();
+                }
+            }
+
             Integer status = ExcelSupport.parseStatus(row.getStatus(), rowErrors);
 
             String rawPassword = row.getPassword();
@@ -448,7 +472,7 @@ public class SysUserService {
                 errors.add(new ExcelImportResult.RowError(sheetRow.rowNumber(), String.join("；", rowErrors)));
                 continue;
             }
-            plans.add(new UserImportPlan(existing, username, nickname, phone, gender, email, remark, status, rawPassword));
+            plans.add(new UserImportPlan(existing, username, nickname, phone, gender, email, remark, deptId, status, rawPassword));
         }
 
         if (!errors.isEmpty()) {
@@ -464,6 +488,7 @@ public class SysUserService {
                 user.setGender(plan.gender());
                 user.setEmail(plan.email());
                 user.setRemark(plan.remark());
+                user.setDeptId(plan.deptId());
                 user.setPassword(BCrypt.hashpw(plan.rawPassword()));
                 user.setStatus(plan.status());
                 user.setVersion(0);
@@ -487,7 +512,8 @@ public class SysUserService {
                             .set(SysUser::getPhone, plan.phone())
                             .set(SysUser::getGender, plan.gender())
                             .set(SysUser::getEmail, plan.email())
-                            .set(SysUser::getRemark, plan.remark()));
+                            .set(SysUser::getRemark, plan.remark())
+                            .set(SysUser::getDeptId, plan.deptId()));
                     if (updated != 1) {
                         throw new BusinessException("数据已变更，请刷新后重试");
                     }
@@ -499,6 +525,34 @@ public class SysUserService {
         return ExcelImportResult.success(rows.size());
     }
 
+    private LambdaQueryWrapper<SysUser> buildManagedQuery(String username, String nickname, String phone,
+                                                          Integer status, Long deptId) {
+        LambdaQueryWrapper<SysUser> query = Wrappers.<SysUser>lambdaQuery()
+                .like(StrUtil.isNotBlank(username), SysUser::getUsername, StrUtil.trim(username))
+                .like(StrUtil.isNotBlank(nickname), SysUser::getNickname, StrUtil.trim(nickname))
+                .like(StrUtil.isNotBlank(phone), SysUser::getPhone, StrUtil.trim(phone))
+                .eq(status != null, SysUser::getStatus, status);
+        if (deptId != null) {
+            query.in(SysUser::getDeptId, deptService.descendantIds(deptId));
+        }
+        return query;
+    }
+
+    private void fillDeptInfo(List<SysUser> users) {
+        if (users == null || users.isEmpty()) {
+            return;
+        }
+        Map<Long, SysDept> deptMap = deptService.mapById();
+        for (SysUser user : users) {
+            if (user == null) {
+                continue;
+            }
+            SysDept dept = user.getDeptId() == null ? null : deptMap.get(user.getDeptId());
+            user.setDeptCode(dept == null ? null : dept.getDeptCode());
+            user.setDeptName(dept == null ? null : dept.getDeptName());
+        }
+    }
+
     private UserExportRow toUserExportRow(SysUser user) {
         return new UserExportRow(
                 ExcelSupport.escapeFormula(user.getUsername()),
@@ -506,6 +560,8 @@ public class SysUserService {
                 ExcelSupport.escapeFormula(user.getPhone()),
                 genderLabel(user.getGender()),
                 ExcelSupport.escapeFormula(user.getEmail()),
+                ExcelSupport.escapeFormula(user.getDeptCode()),
+                ExcelSupport.escapeFormula(user.getDeptName()),
                 user.getStatus() != null && user.getStatus() == 1
                         ? ExcelConstants.TEXT_ENABLED : ExcelConstants.TEXT_DISABLED,
                 ExcelSupport.escapeFormula(user.getRemark()));
@@ -555,7 +611,7 @@ public class SysUserService {
     }
 
     private record UserImportPlan(SysUser existing, String username, String nickname, String phone,
-                                  Integer gender, String email, String remark, Integer status,
+                                  Integer gender, String email, String remark, Long deptId, Integer status,
                                   String rawPassword) {
     }
 

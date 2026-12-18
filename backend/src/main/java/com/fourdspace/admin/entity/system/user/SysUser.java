@@ -58,6 +58,17 @@ public class SysUser implements Serializable {
     @JsonIgnore
     private String wecomUserId;
 
+    @Schema(description = "所属部门 ID")
+    private Long deptId;
+
+    @Schema(description = "所属部门名称")
+    @TableField(exist = false)
+    private String deptName;
+
+    @Schema(description = "所属部门编码")
+    @TableField(exist = false)
+    private String deptCode;
+
     @Schema(description = "状态：1-启用，0-禁用")
     private Integer status;
 

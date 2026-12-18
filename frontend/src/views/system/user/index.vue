@@ -27,16 +27,21 @@ import {
   NRadio,
   NRadioGroup,
   NSelect,
+  NTreeSelect,
 } from 'naive-ui'
-import type { DataTableColumns, PaginationProps, SelectOption } from 'naive-ui'
+import type { DataTableColumns, PaginationProps, SelectOption, TreeSelectOption } from 'naive-ui'
 import { createUserApi, deleteUserApi, exportUsersApi, importUsersApi, pageUsersApi, resetUserPasswordApi, updateUserApi, userImportTemplateApi } from '@/api/user'
 import type { SysUser, UserExportQuery } from '@/api/user'
+import { deptOptionsApi } from '@/api/dept'
+import type { SysDept } from '@/api/dept'
 import { confirm } from '@/composables/confirm'
-import { t } from '@/i18n'
+import { i18n, t } from '@/i18n'
 import { usePageAccess } from '@/composables/usePageAccess'
 import { useMenuIcon } from '@/composables/useMenuIcon'
 import { useDict } from '@/composables/useDict'
 import { canDeleteUser, passwordError, passwordStrengthError, userStatusPayload } from '@/utils/role-management'
+import { buildDeptFilterOptions, buildDeptSelectOptions, buildDeptTree, findDept } from '@/utils/dept-management'
+import type { DeptTreeOption } from '@/utils/dept-management'
 import { readExportError, saveBlob } from '@/utils/audit-log'
 import DictTag from '@/components/DictTag.vue'
 import ExcelImportDialog from '@/components/ExcelImportDialog.vue'
@@ -55,19 +60,49 @@ const exporting = ref(false)
 const importVisible = ref(false)
 const tableData = ref<SysUser[]>([])
 const total = ref(0)
+const deptTree = ref<SysDept[]>([])
+const deptLoading = ref(false)
 const pageQuery = reactive({ current: 1, size: 10 })
-const filters = reactive<{ username: string; nickname: string; phone: string; status: '' | '0' | '1' }>({
+const filters = reactive<{ username: string; nickname: string; phone: string; deptId: number | null; status: '' | '0' | '1' }>({
   username: '',
   nickname: '',
   phone: '',
+  deptId: null,
   status: '',
 })
 const hasFilters = computed(
-  () => Boolean(filters.username.trim() || filters.nickname.trim() || filters.phone.trim() || filters.status !== ''),
+  () => Boolean(
+    filters.username.trim()
+    || filters.nickname.trim()
+    || filters.phone.trim()
+    || filters.deptId !== null
+    || filters.status !== '',
+  ),
 )
+function toTreeOptions(options: DeptTreeOption[]): TreeSelectOption[] {
+  return options.map(({ value, label, disabled, children }) => ({
+    key: value,
+    value,
+    label,
+    disabled,
+    children: children ? toTreeOptions(children) : undefined,
+  }))
+}
+
+const deptFilterOptions = computed<TreeSelectOption[]>(() =>
+  toTreeOptions(buildDeptFilterOptions(deptTree.value, i18n.global.locale.value)))
+const deptEditorOptions = computed<TreeSelectOption[]>(() =>
+  toTreeOptions(buildDeptSelectOptions(deptTree.value, editingUser.value?.deptId ?? null, i18n.global.locale.value)))
+const currentDeptDisabled = computed(() => {
+  const deptId = editingUser.value?.deptId
+  if (!deptId) return false
+  const dept = findDept(deptTree.value, deptId)
+  return Boolean(dept && dept.status !== 1)
+})
 const importRules = computed(() => [
   t('excel.importRulesBasic'),
   t('user.importRuleMatch'),
+  t('user.importRuleDept'),
   t('user.importRuleAdmin'),
   t('user.importRuleColumns'),
 ])
@@ -76,7 +111,7 @@ const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
 const submitting = ref(false)
 const attempted = ref(false)
-const editorForm = reactive({ username: '', nickname: '', phone: '', gender: 0, email: '', remark: '', status: 1, password: '', passwordConfirm: '' })
+const editorForm = reactive({ username: '', nickname: '', phone: '', gender: 0, email: '', deptId: null as number | null, remark: '', status: 1, password: '', passwordConfirm: '' })
 
 const PHONE_RE = /^1[3-9]\d{9}$/
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -257,6 +292,18 @@ const columns = computed<DataTableColumns<SysUser>>(() => {
         : genderText(row.gender),
     },
     { title: t('user.email'), key: 'email', width: 180, render: (row) => row.email || '-' },
+    {
+      title: t('user.dept'),
+      key: 'deptName',
+      width: 150,
+      render: (row) => {
+        if (!row.deptName && !row.deptCode) return '-'
+        return h('div', { class: 'flex min-w-0 flex-col leading-tight' }, [
+          h('span', { class: 'break-words' }, row.deptName || '-'),
+          row.deptCode ? h('span', { class: 'break-all text-xs opacity-60' }, row.deptCode) : null,
+        ])
+      },
+    },
     { title: t('user.status'), key: 'status', width: 76, render: (row) => h(DictTag, { code: 'common_status', value: row.status }) },
     { title: t('user.createdAt'), key: 'createTime', width: 156, render: (row) => formatTime(row.createTime) },
     { title: t('user.updatedAt'), key: 'updateTime', width: 156, render: (row) => formatTime(row.updateTime) },
@@ -273,7 +320,20 @@ function filterQuery(): UserExportQuery {
     ...(filters.username.trim() ? { username: filters.username.trim() } : {}),
     ...(filters.nickname.trim() ? { nickname: filters.nickname.trim() } : {}),
     ...(filters.phone.trim() ? { phone: filters.phone.trim() } : {}),
+    ...(filters.deptId !== null ? { deptId: filters.deptId } : {}),
     ...(filters.status !== '' ? { status: Number(filters.status) } : {}),
+  }
+}
+
+async function loadDeptOptions(): Promise<void> {
+  if (deptLoading.value) return
+  deptLoading.value = true
+  try {
+    deptTree.value = buildDeptTree(await deptOptionsApi())
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  } finally {
+    deptLoading.value = false
   }
 }
 
@@ -333,11 +393,17 @@ function onStatusFilterChange(value: string | number | null): void {
   handleSearch()
 }
 
+function onDeptFilterChange(value: number | null): void {
+  filters.deptId = typeof value === 'number' ? value : null
+  handleSearch()
+}
+
 function handleReset(): void {
   if (loading.value) return
   filters.username = ''
   filters.nickname = ''
   filters.phone = ''
+  filters.deptId = null
   filters.status = ''
   pageQuery.current = 1
   void loadData()
@@ -360,9 +426,10 @@ function openCreate(): void {
   if (loading.value || !store.hasPermission('user:add')) return
   editingUser.value = null
   dialogMode.value = 'create'
-  Object.assign(editorForm, { username: '', nickname: '', phone: '', gender: 0, email: '', remark: '', status: 1, password: '', passwordConfirm: '' })
+  Object.assign(editorForm, { username: '', nickname: '', phone: '', gender: 0, email: '', deptId: null, remark: '', status: 1, password: '', passwordConfirm: '' })
   attempted.value = false
   dialogVisible.value = true
+  void loadDeptOptions()
 }
 
 function openEdit(row: SysUser): void {
@@ -375,6 +442,7 @@ function openEdit(row: SysUser): void {
     phone: row.phone ?? '',
     gender: row.gender ?? 0,
     email: row.email ?? '',
+    deptId: row.deptId ?? null,
     remark: row.remark ?? '',
     status: userStatusPayload(row) ?? 1,
     password: '',
@@ -382,6 +450,7 @@ function openEdit(row: SysUser): void {
   })
   attempted.value = false
   dialogVisible.value = true
+  void loadDeptOptions()
 }
 
 function openReset(row: SysUser): void {
@@ -432,6 +501,7 @@ async function onSubmit(): Promise<void> {
       phone: editorForm.phone.trim() || undefined,
       gender: editorForm.gender,
       email: editorForm.email.trim() || undefined,
+      deptId: editorForm.deptId ?? null,
       remark: editorForm.remark.trim() || undefined,
     }
     if (dialogMode.value === 'create') {
@@ -483,6 +553,7 @@ async function handleDelete(row: SysUser): Promise<void> {
 
 onMounted(() => {
   void loadData(false)
+  void loadDeptOptions()
 })
 </script>
 
@@ -549,6 +620,21 @@ onMounted(() => {
             :disabled="loading"
             :placeholder="t('user.phone')"
             :aria-label="t('user.phone')"
+          />
+        </div>
+        <div class="w-full sm:w-48">
+          <NTreeSelect
+            :value="filters.deptId"
+            class="w-full"
+            size="small"
+            clearable
+            filterable
+            :options="deptFilterOptions"
+            :loading="deptLoading"
+            :disabled="loading"
+            :placeholder="t('user.allDepts')"
+            :aria-label="t('user.dept')"
+            @update:value="onDeptFilterChange"
           />
         </div>
         <div class="w-full sm:w-32">
@@ -652,6 +738,22 @@ onMounted(() => {
             clearable
             :placeholder="t('user.emailPlaceholder')"
             :disabled="submitting"
+          />
+        </NFormItem>
+        <NFormItem
+          :label="t('user.dept')"
+          :validation-status="currentDeptDisabled ? 'warning' : undefined"
+          :feedback="currentDeptDisabled ? t('user.deptDisabledHint') : ''"
+        >
+          <NTreeSelect
+            v-model:value="editorForm.deptId"
+            class="w-full"
+            clearable
+            filterable
+            :options="deptEditorOptions"
+            :loading="deptLoading"
+            :disabled="submitting"
+            :placeholder="t('user.deptPlaceholder')"
           />
         </NFormItem>
         <NFormItem :label="t('user.status')">

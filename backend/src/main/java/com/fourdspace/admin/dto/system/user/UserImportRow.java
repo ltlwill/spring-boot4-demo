@@ -26,12 +26,15 @@ public class UserImportRow {
     @ExcelProperty(value = "邮箱", index = 4)
     private String email;
 
-    @ExcelProperty(value = "状态", index = 5)
+    @ExcelProperty(value = "部门编码", index = 5)
+    private String deptCode;
+
+    @ExcelProperty(value = "状态", index = 6)
     private String status;
 
-    @ExcelProperty(value = "备注", index = 6)
+    @ExcelProperty(value = "备注", index = 7)
     private String remark;
 
-    @ExcelProperty(value = "初始密码", index = 7)
+    @ExcelProperty(value = "初始密码", index = 8)
     private String password;
 }

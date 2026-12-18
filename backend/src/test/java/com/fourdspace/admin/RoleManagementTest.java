@@ -288,6 +288,7 @@ class RoleManagementTest {
         schema.setSqlScriptEncoding("UTF-8");
         schema.execute(dataSource);
         schema.execute(dataSource);
+        jdbc.execute("ALTER TABLE sys_user ADD COLUMN dept_id BIGINT DEFAULT NULL");
         assertCode(request("GET", "/roles/page", admin, null), 200);
         assertThat(request("POST", "/auth/info", admin, null).getJSONObject("data")
                 .getJSONArray("permissions").toList(String.class))

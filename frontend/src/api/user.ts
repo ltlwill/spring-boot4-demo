@@ -9,6 +9,9 @@ export interface SysUser {
   phone?: string
   gender?: number
   email?: string
+  deptId?: number | null
+  deptName?: string | null
+  deptCode?: string | null
   remark?: string
   password?: string
   status?: number
@@ -26,6 +29,7 @@ export interface UserPageQuery extends PageQuery {
   username?: string
   nickname?: string
   phone?: string
+  deptId?: number
   status?: number
 }
 

@@ -17,6 +17,8 @@
         <result column="email" property="email"/>
         <result column="remark" property="remark"/>
         <result column="password" property="password"/>
+        <result column="wecom_user_id" property="wecomUserId"/>
+        <result column="dept_id" property="deptId"/>
         <result column="status" property="status"/>
         <result column="version" property="version"/>
         <result column="deleted" property="deleted"/>
@@ -26,7 +28,8 @@
 
     <!-- 通用查询字段（不含逻辑删除字段 deleted） -->
     <sql id="Base_Column_List">
-        id, username, nickname, phone, gender, email, remark, password, status, version, create_time, update_time
+        id, username, nickname, phone, gender, email, remark, password, wecom_user_id, dept_id,
+        status, version, create_time, update_time
     </sql>
 
     <!--
@@ -42,7 +45,7 @@
     </select>
 
     <select id="lockById" resultType="com.fourdspace.admin.entity.system.user.SysUser">
-        SELECT id, username, nickname, password, status, version FROM sys_user
+        SELECT id, username, nickname, password, dept_id, status, version FROM sys_user
         WHERE id = #{id} AND deleted = 0 FOR UPDATE
     </select>
 </mapper>

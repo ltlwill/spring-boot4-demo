@@ -8,11 +8,28 @@ DROP TABLE IF EXISTS sys_menu;
 DROP TABLE IF EXISTS sys_user_role;
 DROP TABLE IF EXISTS sys_role;
 DROP TABLE IF EXISTS sys_user;
+DROP TABLE IF EXISTS sys_dept;
+CREATE TABLE sys_dept (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    parent_id BIGINT NOT NULL DEFAULT 0,
+    dept_code VARCHAR(64) NOT NULL,
+    dept_name VARCHAR(64) NOT NULL,
+    dept_name_en VARCHAR(64),
+    ancestors VARCHAR(500) NOT NULL DEFAULT '',
+    sort_order INT NOT NULL DEFAULT 0,
+    status TINYINT NOT NULL DEFAULT 1,
+    remark VARCHAR(255) NOT NULL DEFAULT '',
+    version INT NOT NULL DEFAULT 0,
+    deleted BIGINT NOT NULL DEFAULT 0,
+    create_time DATETIME, update_time DATETIME,
+    UNIQUE(dept_code, deleted)
+);
 CREATE TABLE sys_user (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(64) NOT NULL UNIQUE,
     nickname VARCHAR(64), phone VARCHAR(32) UNIQUE, gender TINYINT NOT NULL DEFAULT 0,
     email VARCHAR(128), remark VARCHAR(200), password VARCHAR(128), wecom_user_id VARCHAR(64) UNIQUE,
+    dept_id BIGINT,
     status TINYINT NOT NULL DEFAULT 1, version INT NOT NULL DEFAULT 0,
     deleted TINYINT NOT NULL DEFAULT 0, create_time DATETIME, update_time DATETIME
 );

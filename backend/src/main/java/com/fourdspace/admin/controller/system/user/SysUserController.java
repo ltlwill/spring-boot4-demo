@@ -54,8 +54,9 @@ public class SysUserController {
                                   @RequestParam(required = false) String username,
                                   @RequestParam(required = false) String nickname,
                                   @RequestParam(required = false) String phone,
-                                  @RequestParam(required = false) Integer status) {
-        return R.ok(sysUserService.page(current, size, username, nickname, phone, status));
+                                  @RequestParam(required = false) Integer status,
+                                  @RequestParam(required = false) Long deptId) {
+        return R.ok(sysUserService.page(current, size, username, nickname, phone, status, deptId));
     }
 
     @Operation(summary = "根据 ID 查询用户")
@@ -119,8 +120,9 @@ public class SysUserController {
     public ResponseEntity<byte[]> export(@RequestParam(required = false) String username,
                                          @RequestParam(required = false) String nickname,
                                          @RequestParam(required = false) String phone,
-                                         @RequestParam(required = false) Integer status) {
-        byte[] content = sysUserService.exportUsers(username, nickname, phone, status);
+                                         @RequestParam(required = false) Integer status,
+                                         @RequestParam(required = false) Long deptId) {
+        byte[] content = sysUserService.exportUsers(username, nickname, phone, status, deptId);
         return ExcelSupport.attachment(content, ExcelSupport.fileName(ExcelConstants.FILE_PREFIX_USERS, false));
     }
 

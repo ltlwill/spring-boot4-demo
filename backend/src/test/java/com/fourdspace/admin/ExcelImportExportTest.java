@@ -504,7 +504,8 @@ class ExcelImportExportTest {
                     }
                 }).headRowNumber(0).sheet(0).doRead();
         assertThat(raw).isNotEmpty();
-        assertThat(raw.get(0).values()).containsExactly("用户名", "昵称", "手机号", "性别", "邮箱", "状态", "备注")
+        assertThat(raw.get(0).values()).containsExactly(
+                        "用户名", "昵称", "手机号", "性别", "邮箱", "部门编码", "部门名称", "状态", "备注")
                 .noneMatch(header -> header.contains("密码"));
     }
 

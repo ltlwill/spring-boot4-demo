@@ -22,6 +22,10 @@ VALUES (40, 2, '系统设置', 'System Settings', 'menu.sysConfig', 2, 'system/c
        (46, 8, '导出角色', 'Export roles', NULL, 3, NULL, 'role:export', NULL, 5, 1, 1, 1),
        (47, 8, '导入角色', 'Import roles', NULL, 3, NULL, 'role:import', NULL, 6, 1, 1, 1),
        (48, 18, '导出字典', 'Export dictionaries', NULL, 3, NULL, 'dict:export', NULL, 4, 1, 1, 1),
-       (49, 18, '导入字典', 'Import dictionaries', NULL, 3, NULL, 'dict:import', NULL, 5, 1, 1, 1);
+       (49, 18, '导入字典', 'Import dictionaries', NULL, 3, NULL, 'dict:import', NULL, 5, 1, 1, 1),
+       (50, 2, '部门管理', 'Departments', 'menu.dept', 2, 'system/dept', 'dept:list', 'building-2', 15, 1, 1, 1),
+       (51, 50, '新增部门', 'Add department', NULL, 3, NULL, 'dept:add', NULL, 1, 1, 1, 1),
+       (52, 50, '编辑部门', 'Edit department', NULL, 3, NULL, 'dept:update', NULL, 2, 1, 1, 1),
+       (53, 50, '删除部门', 'Delete department', NULL, 3, NULL, 'dept:delete', NULL, 3, 1, 1, 1);
 
-INSERT INTO sys_role_menu (role_id, menu_id) VALUES (1, 40), (1, 41), (1, 42), (1, 43), (1, 44), (1, 45), (1, 46), (1, 47), (1, 48), (1, 49);
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (1, 40), (1, 41), (1, 42), (1, 43), (1, 44), (1, 45), (1, 46), (1, 47), (1, 48), (1, 49), (1, 50), (1, 51), (1, 52), (1, 53);
