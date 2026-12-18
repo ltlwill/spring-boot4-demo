@@ -3,6 +3,7 @@ import { computed, h, onMounted, reactive, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import dayjs from 'dayjs'
 import {
+  Download,
   KeyRound,
   Pencil,
   Plus,
@@ -12,6 +13,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  Upload,
   X,
 } from 'lucide-vue-next'
 import {
@@ -29,19 +31,23 @@ import {
   NTag,
 } from 'naive-ui'
 import type { DataTableColumns, PaginationProps, SelectOption } from 'naive-ui'
-import { createRoleApi, deleteRoleApi, pageRolesApi, updateRoleApi } from '@/api/role'
-import type { SysRole } from '@/api/role'
+import { createRoleApi, deleteRoleApi, exportRolesApi, importRolesApi, pageRolesApi, roleImportTemplateApi, updateRoleApi } from '@/api/role'
+import type { RoleExportQuery, SysRole } from '@/api/role'
 import { confirm } from '@/composables/confirm'
 import { usePageAccess } from '@/composables/usePageAccess'
 import { useMenuIcon } from '@/composables/useMenuIcon'
 import { canManageRole, newRoleDraft, roleDraftFrom, rolePayload, validateRoleDraft } from '@/utils/role-management'
 import { roleDisplayName } from '@/utils/role-display'
 import { t } from '@/i18n'
+import { readExportError, saveBlob } from '@/utils/audit-log'
+import ExcelImportDialog from '@/components/ExcelImportDialog.vue'
 import RolePermissionsDialog from './RolePermissionsDialog.vue'
 
 const { store, ensureAccess } = usePageAccess('role:list')
 const pageIcon = useMenuIcon()
 const loading = ref(false)
+const exporting = ref(false)
+const importVisible = ref(false)
 const deletingId = ref<number | null>(null)
 const tableData = ref<SysRole[]>([])
 const total = ref(0)
@@ -53,6 +59,12 @@ const filters = reactive<{ roleName: string; roleCode: string; status: '' | 0 | 
 })
 const hasFilters = computed(() => Boolean(filters.roleName.trim() || filters.roleCode.trim() || filters.status !== ''))
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageQuery.size)))
+const importRules = computed(() => [
+  t('excel.importRulesBasic'),
+  t('role.importRuleMatch'),
+  t('role.importRuleAdmin'),
+  t('role.importRuleColumns'),
+])
 
 const dialogVisible = ref(false)
 const editing = ref<SysRole | null>(null)
@@ -190,6 +202,14 @@ const tableScrollX = computed(() =>
   columns.value.reduce((sum, column) => sum + (typeof column.width === 'number' ? column.width : 0), 0),
 )
 
+function filterQuery(): RoleExportQuery {
+  return {
+    ...(filters.roleName.trim() ? { roleName: filters.roleName.trim() } : {}),
+    ...(filters.roleCode.trim() ? { roleCode: filters.roleCode.trim() } : {}),
+    ...(filters.status !== '' ? { status: filters.status } : {}),
+  }
+}
+
 async function loadData(force = true): Promise<void> {
   if (loading.value) return
   loading.value = true
@@ -197,9 +217,7 @@ async function loadData(force = true): Promise<void> {
     if (!await ensureAccess('role:list', force)) return
     const res = await pageRolesApi({
       ...pageQuery,
-      ...(filters.roleName.trim() ? { roleName: filters.roleName.trim() } : {}),
-      ...(filters.roleCode.trim() ? { roleCode: filters.roleCode.trim() } : {}),
-      ...(filters.status !== '' ? { status: filters.status } : {}),
+      ...filterQuery(),
     })
     tableData.value = res.records ?? []
     total.value = res.total ?? 0
@@ -213,6 +231,32 @@ async function loadData(force = true): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+async function exportRoles(): Promise<void> {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    if (!await ensureAccess('role:export')) return
+    const blob = await exportRolesApi(filterQuery())
+    const error = await readExportError(blob)
+    if (error !== null) throw new Error(error || t('excel.exportFailed'))
+    saveBlob(blob, `roles-${dayjs().format('YYYYMMDDHHmmss')}.xlsx`)
+    toast.success(t('excel.exportSuccess'))
+  } catch (error) {
+    toast.error((error as Error)?.message || t('excel.exportFailed'))
+  } finally {
+    exporting.value = false
+  }
+}
+
+async function openImport(): Promise<void> {
+  if (!await ensureAccess('role:import')) return
+  importVisible.value = true
+}
+
+function onImported(): void {
+  void loadData(false)
 }
 
 function search(): void {
@@ -323,6 +367,17 @@ onMounted(() => {
           <NButton v-permission="'role:add'" type="primary" size="small" :disabled="loading" @click="openEditor()">
             <template #icon><Plus :size="16" /></template>
             {{ t('role.create') }}
+          </NButton>
+          <NButton v-permission="'role:export'" type="primary" size="small" :disabled="loading || exporting" @click="exportRoles">
+            <template #icon>
+              <RefreshCw v-if="exporting" :size="16" class="animate-spin" />
+              <Download v-else :size="16" />
+            </template>
+            {{ t('excel.export') }}
+          </NButton>
+          <NButton v-permission="'role:import'" type="primary" size="small" :disabled="loading || exporting" @click="openImport">
+            <template #icon><Upload :size="16" /></template>
+            {{ t('excel.import') }}
           </NButton>
           <NButton type="primary" size="small" :disabled="loading" @click="loadData()">
             <template #icon><RefreshCw :size="16" :class="{ 'animate-spin': loading }" /></template>
@@ -496,5 +551,14 @@ onMounted(() => {
     </NModal>
 
     <RolePermissionsDialog :role="grantRole" @close="grantRole = null" @saved="loadData(false)" />
+    <ExcelImportDialog
+      v-model:show="importVisible"
+      :title="t('role.importTitle')"
+      template-name="roles-template.xlsx"
+      :download-template="roleImportTemplateApi"
+      :import-file="importRolesApi"
+      :rules="importRules"
+      @imported="onImported"
+    />
   </NCard>
 </template>

@@ -1,4 +1,6 @@
 import { http } from '@/utils/request'
+import { downloadExcel, uploadExcel } from './excel'
+import type { ExcelImportResult } from './excel'
 import type { PageQuery, PageResult } from './user'
 
 export interface SysRole {
@@ -37,3 +39,14 @@ export const saveRoleMenusApi = (id: number, data: RoleMenus): Promise<boolean> 
   http.put(`/roles/${id}/menus`, data)
 export const getUserRolesApi = (id: number): Promise<UserRoles> => http.get(`/users/${id}/roles`)
 export const saveUserRolesApi = (id: number, data: UserRoles): Promise<boolean> => http.put(`/users/${id}/roles`, data)
+
+export type RoleExportQuery = Omit<RolePageQuery, 'current' | 'size'>
+
+export const exportRolesApi = (params: RoleExportQuery = {}): Promise<Blob> =>
+  downloadExcel('/roles/export', { ...params })
+
+export const roleImportTemplateApi = (): Promise<Blob> =>
+  downloadExcel('/roles/import-template')
+
+export const importRolesApi = (file: File): Promise<ExcelImportResult> =>
+  uploadExcel('/roles/import', file)

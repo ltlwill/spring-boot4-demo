@@ -10,11 +10,11 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fourdspace.admin.common.api.ResultCode;
 import com.fourdspace.admin.common.constant.DataSourceNames;
 import com.fourdspace.admin.common.exception.BusinessException;
-import com.fourdspace.admin.common.storage.FileProperties;
 import com.fourdspace.admin.common.storage.FileStorage;
 import com.fourdspace.admin.dto.system.file.FileRenameRequest;
 import com.fourdspace.admin.entity.system.file.SysFile;
 import com.fourdspace.admin.mapper.system.file.SysFileMapper;
+import com.fourdspace.admin.service.system.config.SysConfigService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -49,14 +49,14 @@ public class SysFileService {
 
     private final SysFileMapper fileMapper;
     private final FileStorage fileStorage;
-    private final FileProperties properties;
+    private final SysConfigService sysConfigService;
 
     @Transactional(rollbackFor = Exception.class)
     public SysFile upload(MultipartFile file, String bizType, String bizId, Long uploaderId) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("请选择要上传的文件");
         }
-        long maxBytes = properties.getMaxSize().toBytes();
+        long maxBytes = sysConfigService.getUploadMaxSizeBytes();
         if (file.getSize() > maxBytes) {
             throw new BusinessException("文件大小不能超过 " + FileUtil.readableFileSize(maxBytes));
         }
@@ -216,7 +216,7 @@ public class SysFileService {
         if (!EXT_PATTERN.matcher(ext).matches()) {
             return false;
         }
-        List<String> allowed = properties.getAllowedExts();
+        List<String> allowed = sysConfigService.getAllowedExts();
         return allowed != null && allowed.stream()
                 .anyMatch(item -> ext.equalsIgnoreCase(StrUtil.trim(item)));
     }

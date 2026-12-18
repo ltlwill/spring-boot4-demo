@@ -1,25 +1,44 @@
 package com.fourdspace.admin.service.system.user;
 
+import cn.dev33.satoken.SaManager;
+import cn.dev33.satoken.dao.SaTokenDao;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.digest.BCrypt;
 import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.dynamic.datasource.annotation.DS;
+import com.fourdspace.admin.common.constant.AuthConstants;
 import com.fourdspace.admin.common.constant.DataSourceNames;
+import com.fourdspace.admin.common.constant.ExcelConstants;
+import com.fourdspace.admin.common.excel.ExcelSupport;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fourdspace.admin.common.exception.BusinessException;
+import com.fourdspace.admin.dto.system.excel.ExcelImportResult;
+import com.fourdspace.admin.dto.system.user.UserExportRow;
+import com.fourdspace.admin.dto.system.user.UserImportRow;
 import com.fourdspace.admin.dto.system.user.UserRequest;
 import com.fourdspace.admin.entity.system.user.SysUser;
 import com.fourdspace.admin.mapper.system.role.SysRoleMapper;
 import com.fourdspace.admin.mapper.system.user.SysUserMapper;
+import com.fourdspace.admin.service.system.config.SysConfigService;
 import com.fourdspace.admin.service.system.role.SysRoleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * 系统用户业务：管理端 CRUD、登录校验与企业微信用户绑定。
@@ -38,9 +57,17 @@ public class SysUserService {
     private final SysUserMapper userMapper;
     private final SysRoleService roleService;
     private final SysRoleMapper roleMapper;
+    private final SysConfigService sysConfigService;
 
     private static final int MAX_USERNAME_LENGTH = 64;
     private static final int MAX_NICKNAME_LENGTH = 64;
+    private static final int MAX_PASSWORD_LENGTH = 64;
+    private static final int MAX_PHONE_LENGTH = 32;
+    private static final int MAX_EMAIL_LENGTH = 128;
+    private static final int MAX_REMARK_LENGTH = 200;
+    private static final Pattern PHONE_PATTERN = Pattern.compile("^1[3-9]\\d{9}$");
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+    private static final Pattern PASSWORD_LETTER_DIGIT_PATTERN = Pattern.compile("^(?=.*[A-Za-z])(?=.*\\d).*$");
 
     /**
      * 分页查询用户列表。
@@ -134,6 +161,7 @@ public class SysUserService {
         if (StrUtil.isBlank(request.password())) {
             throw new BusinessException("请设置初始密码");
         }
+        validatePasswordLength(request.password());
         ensurePhoneAvailable(request.phone(), null);
         SysUser user = new SysUser();
         user.setUsername(request.username().trim());
@@ -217,11 +245,18 @@ public class SysUserService {
      */
     @Transactional(rollbackFor = Exception.class)
     public SysUser authenticate(String username, String rawPassword) {
-        SysUser user = getByUsername(StrUtil.trim(username));
+        String normalizedUsername = StrUtil.trim(username);
+        int maxFailCount = sysConfigService.getLoginMaxFailCount();
+        if (maxFailCount > 0 && StrUtil.isNotBlank(normalizedUsername)) {
+            ensureNotLocked(normalizedUsername);
+        }
+        SysUser user = StrUtil.isBlank(normalizedUsername) ? null : getByUsername(normalizedUsername);
         if (user == null || user.getStatus() == null || user.getStatus() != 1
                 || StrUtil.isBlank(user.getPassword()) || !verifyPassword(rawPassword, user.getPassword())) {
-            throw new BusinessException("用户名或密码错误");
+            recordLoginFailure(normalizedUsername, maxFailCount);
+            throw new BusinessException(AuthConstants.LOGIN_FAILED_MESSAGE);
         }
+        clearLoginFailure(normalizedUsername);
         if (!isBcryptHash(user.getPassword())) {
             // 存量明文密码登录成功后自动升级为 BCrypt
             SysUser upgraded = new SysUser();
@@ -248,6 +283,7 @@ public class SysUserService {
             throw new BusinessException("用户不存在或已删除");
         }
         roleService.checkManageableUser(id);
+        validatePasswordLength(rawPassword);
         SysUser changed = new SysUser();
         changed.setId(id);
         changed.setPassword(BCrypt.hashpw(rawPassword));
@@ -283,6 +319,7 @@ public class SysUserService {
                 throw new BusinessException("新密码不能与当前密码相同");
             }
         }
+        validatePasswordLength(newPassword);
         SysUser changed = new SysUser();
         changed.setId(userId);
         changed.setPassword(BCrypt.hashpw(newPassword));
@@ -290,6 +327,291 @@ public class SysUserService {
         if (userMapper.updateById(changed) <= 0) {
             throw new BusinessException("数据已变更，请刷新后重试");
         }
+    }
+
+    public byte[] exportUsers(String username, String nickname, String phone, Integer status) {
+        if (status != null && status != 0 && status != 1) {
+            throw new BusinessException("状态参数不正确");
+        }
+        LambdaQueryWrapper<SysUser> query = Wrappers.<SysUser>lambdaQuery()
+                .like(StrUtil.isNotBlank(username), SysUser::getUsername, StrUtil.trim(username))
+                .like(StrUtil.isNotBlank(nickname), SysUser::getNickname, StrUtil.trim(nickname))
+                .like(StrUtil.isNotBlank(phone), SysUser::getPhone, StrUtil.trim(phone))
+                .eq(status != null, SysUser::getStatus, status);
+        Long count = userMapper.selectCount(query);
+        if (count != null && count > ExcelSupport.MAX_EXPORT_ROWS) {
+            throw new BusinessException("导出数据超过 " + ExcelSupport.MAX_EXPORT_ROWS + " 行，请缩小筛选范围后重试");
+        }
+        query.orderByDesc(SysUser::getId);
+        List<UserExportRow> rows = userMapper.selectList(query).stream()
+                .map(this::toUserExportRow)
+                .toList();
+        return ExcelSupport.write(rows, UserExportRow.class, ExcelConstants.SHEET_USER);
+    }
+
+    public byte[] userImportTemplate() {
+        return ExcelSupport.write(List.of(), UserImportRow.class, ExcelConstants.SHEET_USER);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public ExcelImportResult importUsers(MultipartFile file) {
+        roleService.lockAndCheck(ExcelConstants.PERMISSION_USER_IMPORT);
+        byte[] content = ExcelSupport.readImportBytes(file);
+        List<ExcelSupport.SheetRow<UserImportRow>> rows = ExcelSupport.readSheetByIndex(
+                content, UserImportRow.class, 0, ExcelSupport.MAX_IMPORT_ROWS);
+        if (rows.isEmpty()) {
+            throw new BusinessException("导入文件没有可导入的数据");
+        }
+
+        Map<String, SysUser> existingByUsername = new HashMap<>();
+        Map<String, SysUser> existingByPhone = new HashMap<>();
+        for (SysUser user : userMapper.selectList(null)) {
+            if (user.getUsername() != null) {
+                existingByUsername.put(user.getUsername().toLowerCase(Locale.ROOT), user);
+            }
+            if (user.getPhone() != null) {
+                existingByPhone.put(user.getPhone(), user);
+            }
+        }
+
+        int minPasswordLength = sysConfigService.getPasswordMinLength();
+        Set<String> seenUsernames = new HashSet<>();
+        Map<String, Integer> seenPhones = new HashMap<>();
+        List<ExcelImportResult.RowError> errors = new ArrayList<>();
+        List<UserImportPlan> plans = new ArrayList<>();
+
+        for (ExcelSupport.SheetRow<UserImportRow> sheetRow : rows) {
+            UserImportRow row = sheetRow.data();
+            List<String> rowErrors = new ArrayList<>();
+
+            String username = StrUtil.trim(row.getUsername());
+            SysUser existing = null;
+            if (StrUtil.isBlank(username)) {
+                rowErrors.add("用户名不能为空");
+            } else if (username.length() > MAX_USERNAME_LENGTH) {
+                rowErrors.add("用户名不能超过" + MAX_USERNAME_LENGTH + "个字符");
+            } else {
+                String usernameKey = username.toLowerCase(Locale.ROOT);
+                if (!seenUsernames.add(usernameKey)) {
+                    rowErrors.add("用户名在文件中重复：" + username);
+                }
+                existing = existingByUsername.get(usernameKey);
+                if ("admin".equals(usernameKey) || (existing != null && existing.getId() != null && existing.getId() == 1L)) {
+                    rowErrors.add("内置管理员不允许通过导入修改");
+                }
+            }
+
+            String nickname = StrUtil.trimToEmpty(row.getNickname());
+            if (nickname.length() > MAX_NICKNAME_LENGTH) {
+                rowErrors.add("昵称不能超过" + MAX_NICKNAME_LENGTH + "个字符");
+            }
+
+            String phone = StrUtil.trimToNull(row.getPhone());
+            if (phone != null) {
+                if (phone.length() > MAX_PHONE_LENGTH || !PHONE_PATTERN.matcher(phone).matches()) {
+                    rowErrors.add("手机号格式不正确");
+                } else {
+                    if (seenPhones.putIfAbsent(phone, sheetRow.rowNumber()) != null) {
+                        rowErrors.add("手机号在文件中重复：" + phone);
+                    }
+                    SysUser phoneOwner = existingByPhone.get(phone);
+                    if (phoneOwner != null && (existing == null || !Objects.equals(phoneOwner.getId(), existing.getId()))) {
+                        rowErrors.add("手机号已存在：" + phone);
+                    }
+                }
+            }
+
+            Integer gender = parseImportGender(row.getGender(), rowErrors);
+
+            String email = StrUtil.trimToNull(row.getEmail());
+            if (email != null) {
+                if (email.length() > MAX_EMAIL_LENGTH) {
+                    rowErrors.add("邮箱不能超过" + MAX_EMAIL_LENGTH + "个字符");
+                } else if (!EMAIL_PATTERN.matcher(email).matches()) {
+                    rowErrors.add("邮箱格式不正确");
+                }
+            }
+
+            String remark = StrUtil.trimToNull(row.getRemark());
+            if (remark != null && remark.length() > MAX_REMARK_LENGTH) {
+                rowErrors.add("备注不能超过" + MAX_REMARK_LENGTH + "个字符");
+            }
+
+            Integer status = ExcelSupport.parseStatus(row.getStatus(), rowErrors);
+
+            String rawPassword = row.getPassword();
+            if (existing == null) {
+                validateImportPassword(rawPassword, minPasswordLength, rowErrors);
+            }
+
+            if (!rowErrors.isEmpty()) {
+                errors.add(new ExcelImportResult.RowError(sheetRow.rowNumber(), String.join("；", rowErrors)));
+                continue;
+            }
+            plans.add(new UserImportPlan(existing, username, nickname, phone, gender, email, remark, status, rawPassword));
+        }
+
+        if (!errors.isEmpty()) {
+            return ExcelImportResult.failed(rows.size(), errors);
+        }
+
+        for (UserImportPlan plan : plans) {
+            if (plan.existing() == null) {
+                SysUser user = new SysUser();
+                user.setUsername(plan.username());
+                user.setNickname(plan.nickname());
+                user.setPhone(plan.phone());
+                user.setGender(plan.gender());
+                user.setEmail(plan.email());
+                user.setRemark(plan.remark());
+                user.setPassword(BCrypt.hashpw(plan.rawPassword()));
+                user.setStatus(plan.status());
+                user.setVersion(0);
+                try {
+                    if (userMapper.insert(user) != 1) {
+                        throw new BusinessException("导入用户失败，请稍后重试");
+                    }
+                } catch (DuplicateKeyException e) {
+                    throw new BusinessException(duplicateMessage(e));
+                }
+            } else {
+                SysUser existing = plan.existing();
+                try {
+                    SysUser changed = new SysUser();
+                    changed.setId(existing.getId());
+                    changed.setVersion(existing.getVersion());
+                    changed.setStatus(plan.status());
+                    int updated = userMapper.update(changed, Wrappers.<SysUser>lambdaUpdate()
+                            .eq(SysUser::getId, existing.getId())
+                            .set(SysUser::getNickname, plan.nickname())
+                            .set(SysUser::getPhone, plan.phone())
+                            .set(SysUser::getGender, plan.gender())
+                            .set(SysUser::getEmail, plan.email())
+                            .set(SysUser::getRemark, plan.remark()));
+                    if (updated != 1) {
+                        throw new BusinessException("数据已变更，请刷新后重试");
+                    }
+                } catch (DuplicateKeyException e) {
+                    throw new BusinessException(duplicateMessage(e));
+                }
+            }
+        }
+        return ExcelImportResult.success(rows.size());
+    }
+
+    private UserExportRow toUserExportRow(SysUser user) {
+        return new UserExportRow(
+                ExcelSupport.escapeFormula(user.getUsername()),
+                ExcelSupport.escapeFormula(StrUtil.nullToEmpty(user.getNickname())),
+                ExcelSupport.escapeFormula(user.getPhone()),
+                genderLabel(user.getGender()),
+                ExcelSupport.escapeFormula(user.getEmail()),
+                user.getStatus() != null && user.getStatus() == 1
+                        ? ExcelConstants.TEXT_ENABLED : ExcelConstants.TEXT_DISABLED,
+                ExcelSupport.escapeFormula(user.getRemark()));
+    }
+
+    private String genderLabel(Integer gender) {
+        if (gender == null) {
+            return ExcelConstants.TEXT_GENDER_UNKNOWN;
+        }
+        return switch (gender) {
+            case 1 -> ExcelConstants.TEXT_GENDER_MALE;
+            case 2 -> ExcelConstants.TEXT_GENDER_FEMALE;
+            default -> ExcelConstants.TEXT_GENDER_UNKNOWN;
+        };
+    }
+
+    private Integer parseImportGender(String raw, List<String> errors) {
+        String value = StrUtil.trim(raw);
+        if (StrUtil.isBlank(value)) {
+            return 0;
+        }
+        return switch (value) {
+            case "0", ExcelConstants.TEXT_GENDER_UNKNOWN -> 0;
+            case "1", ExcelConstants.TEXT_GENDER_MALE -> 1;
+            case "2", ExcelConstants.TEXT_GENDER_FEMALE -> 2;
+            default -> {
+                errors.add("性别取值不正确（可选：" + ExcelConstants.TEXT_GENDER_UNKNOWN + "、"
+                        + ExcelConstants.TEXT_GENDER_MALE + "、" + ExcelConstants.TEXT_GENDER_FEMALE + "）");
+                yield 0;
+            }
+        };
+    }
+
+    private void validateImportPassword(String rawPassword, int minPasswordLength, List<String> errors) {
+        if (StrUtil.isBlank(rawPassword)) {
+            errors.add("新增用户必须填写初始密码");
+            return;
+        }
+        if (rawPassword.length() < minPasswordLength) {
+            errors.add("初始密码长度不能少于 " + minPasswordLength + " 个字符");
+        } else if (rawPassword.length() > MAX_PASSWORD_LENGTH) {
+            errors.add("初始密码不能超过 " + MAX_PASSWORD_LENGTH + " 个字符");
+        }
+        if (!PASSWORD_LETTER_DIGIT_PATTERN.matcher(rawPassword).matches()) {
+            errors.add("初始密码需同时包含字母和数字");
+        }
+    }
+
+    private record UserImportPlan(SysUser existing, String username, String nickname, String phone,
+                                  Integer gender, String email, String remark, Integer status,
+                                  String rawPassword) {
+    }
+
+    private void validatePasswordLength(String rawPassword) {
+        int minLength = sysConfigService.getPasswordMinLength();
+        if (rawPassword == null || rawPassword.length() < minLength) {
+            throw new BusinessException("密码长度不能少于 " + minLength + " 个字符");
+        }
+    }
+
+    private void ensureNotLocked(String username) {
+        SaTokenDao dao = SaManager.getSaTokenDao();
+        String lockKey = AuthConstants.LOGIN_LOCK_KEY_PREFIX + username;
+        if (dao.get(lockKey) == null) {
+            return;
+        }
+        long timeout = dao.getTimeout(lockKey);
+        if (timeout == -2) {
+            return;
+        }
+        long minutes = timeout > 0 ? Math.max(1, (timeout + 59) / 60) : 0;
+        throw new BusinessException(minutes > 0
+                ? "登录失败次数过多，请 " + minutes + " 分钟后再试"
+                : "登录失败次数过多，请稍后再试");
+    }
+
+    private synchronized void recordLoginFailure(String username, int maxFailCount) {
+        if (maxFailCount <= 0 || StrUtil.isBlank(username)) {
+            return;
+        }
+        SaTokenDao dao = SaManager.getSaTokenDao();
+        String failKey = AuthConstants.LOGIN_FAIL_KEY_PREFIX + username;
+        String lockKey = AuthConstants.LOGIN_LOCK_KEY_PREFIX + username;
+        int failCount = 0;
+        try {
+            failCount = Integer.parseInt(StrUtil.blankToDefault(dao.get(failKey), "0"));
+        } catch (NumberFormatException ignored) {
+            // 异常计数按 0 重新累计
+        }
+        failCount++;
+        if (failCount >= maxFailCount) {
+            int lockMinutes = Math.max(1, sysConfigService.getLoginLockMinutes());
+            dao.set(lockKey, "1", lockMinutes * 60L);
+            dao.delete(failKey);
+        } else {
+            dao.set(failKey, String.valueOf(failCount), AuthConstants.LOGIN_FAIL_COUNT_TTL_SECONDS);
+        }
+    }
+
+    private synchronized void clearLoginFailure(String username) {
+        if (StrUtil.isBlank(username)) {
+            return;
+        }
+        SaTokenDao dao = SaManager.getSaTokenDao();
+        dao.delete(AuthConstants.LOGIN_FAIL_KEY_PREFIX + username);
+        dao.delete(AuthConstants.LOGIN_LOCK_KEY_PREFIX + username);
     }
 
     /** 写前查重，给前端稳定的「手机号已存在」提示；并发场景仍由唯一索引兜底 */

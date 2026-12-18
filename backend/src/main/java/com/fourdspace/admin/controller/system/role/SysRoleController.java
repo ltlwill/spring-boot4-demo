@@ -7,6 +7,9 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.fourdspace.admin.audit.annotation.OperLog;
 import com.fourdspace.admin.audit.annotation.OperType;
 import com.fourdspace.admin.common.api.R;
+import com.fourdspace.admin.common.constant.ExcelConstants;
+import com.fourdspace.admin.common.excel.ExcelSupport;
+import com.fourdspace.admin.dto.system.excel.ExcelImportResult;
 import com.fourdspace.admin.dto.system.role.RoleMenusRequest;
 import com.fourdspace.admin.dto.system.role.RoleRequest;
 import com.fourdspace.admin.entity.system.role.SysRole;
@@ -14,7 +17,9 @@ import com.fourdspace.admin.service.system.role.SysRoleService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -74,5 +79,30 @@ public class SysRoleController {
     @PutMapping("/{id}/menus")
     public R<Boolean> grantMenus(@PathVariable long id, @Valid @RequestBody RoleMenusRequest request) {
         return R.ok(roleService.grantMenus(id, request));
+    }
+
+    @SaCheckPermission(ExcelConstants.PERMISSION_ROLE_EXPORT)
+    @OperLog(module = ExcelConstants.MODULE_ROLE, action = ExcelConstants.ACTION_ROLE_EXPORT, type = OperType.EXPORT)
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export(@RequestParam(required = false) String roleName,
+                                         @RequestParam(required = false) String roleCode,
+                                         @RequestParam(required = false) Integer status) {
+        byte[] content = roleService.exportRoles(roleName, roleCode, status);
+        return ExcelSupport.attachment(content, ExcelSupport.fileName(ExcelConstants.FILE_PREFIX_ROLES, false));
+    }
+
+    @SaCheckPermission(ExcelConstants.PERMISSION_ROLE_IMPORT)
+    @OperLog(module = ExcelConstants.MODULE_ROLE, action = ExcelConstants.ACTION_ROLE_TEMPLATE, type = OperType.EXPORT)
+    @GetMapping("/import-template")
+    public ResponseEntity<byte[]> importTemplate() {
+        byte[] content = roleService.roleImportTemplate();
+        return ExcelSupport.attachment(content, ExcelSupport.fileName(ExcelConstants.FILE_PREFIX_ROLES, true));
+    }
+
+    @SaCheckPermission(ExcelConstants.PERMISSION_ROLE_IMPORT)
+    @OperLog(module = ExcelConstants.MODULE_ROLE, action = ExcelConstants.ACTION_ROLE_IMPORT, type = OperType.IMPORT)
+    @PostMapping("/import")
+    public R<ExcelImportResult> importRoles(@RequestParam("file") MultipartFile file) {
+        return R.ok(roleService.importRoles(file));
     }
 }

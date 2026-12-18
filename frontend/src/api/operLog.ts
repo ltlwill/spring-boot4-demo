@@ -1,7 +1,7 @@
 import service, { http } from '@/utils/request'
 import type { PageQuery, PageResult } from './user'
 
-export type OperLogType = 1 | 2 | 3 | 4 | 5 | 6
+export type OperLogType = 1 | 2 | 3 | 4 | 5 | 6 | 7
 export type AuditLogStatus = 0 | 1
 
 export interface SysOperLog {

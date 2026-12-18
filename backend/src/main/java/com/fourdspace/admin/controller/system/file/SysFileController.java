@@ -14,6 +14,7 @@ import com.fourdspace.admin.dto.system.file.FileBatchDeleteRequest;
 import com.fourdspace.admin.dto.system.file.FileRenameRequest;
 import com.fourdspace.admin.dto.system.file.FileUploadConfig;
 import com.fourdspace.admin.entity.system.file.SysFile;
+import com.fourdspace.admin.service.system.config.SysConfigService;
 import com.fourdspace.admin.service.system.file.SysFileService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -75,6 +76,7 @@ public class SysFileController {
     private final FileSignature fileSignature;
     private final FileProperties properties;
     private final FileStorage fileStorage;
+    private final SysConfigService sysConfigService;
 
     @Operation(summary = "上传文件")
     @SaCheckPermission("file:upload")
@@ -90,8 +92,8 @@ public class SysFileController {
     @SaCheckPermission("file:upload")
     @GetMapping("/config")
     public R<FileUploadConfig> config() {
-        return R.ok(new FileUploadConfig(properties.getMaxSize().toBytes(),
-                List.copyOf(properties.getAllowedExts())));
+        return R.ok(new FileUploadConfig(sysConfigService.getUploadMaxSizeBytes(),
+                List.copyOf(sysConfigService.getAllowedExts())));
     }
 
     @Operation(summary = "分页查询文件")

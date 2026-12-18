@@ -13,6 +13,7 @@ import com.fourdspace.admin.audit.LoginAuthType;
 import com.fourdspace.admin.common.exception.BusinessException;
 import com.fourdspace.admin.config.WeComProperties;
 import com.fourdspace.admin.entity.system.user.SysUser;
+import com.fourdspace.admin.service.system.online.OnlineSessionService;
 import com.fourdspace.admin.service.system.user.SysUserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,6 +50,7 @@ public class WeComAuthService {
     private final WeComProperties properties;
     private final SysUserService sysUserService;
     private final AuditLogRecorder auditLogRecorder;
+    private final OnlineSessionService onlineSessionService;
 
     /**
      * 企业微信登录是否已正确配置。
@@ -108,6 +110,7 @@ public class WeComAuthService {
         }
 
         StpUtil.login(user.getId());
+        onlineSessionService.recordLoginMetadata(LoginAuthType.WECOM);
         auditLogRecorder.recordLoginSuccess(user.getId(), user.getUsername(), LoginAuthType.WECOM);
         SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
         Map<String, Object> loginResult = new HashMap<>(4);

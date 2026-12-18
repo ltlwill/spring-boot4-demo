@@ -6,6 +6,9 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.fourdspace.admin.audit.annotation.OperLog;
 import com.fourdspace.admin.audit.annotation.OperType;
 import com.fourdspace.admin.common.api.R;
+import com.fourdspace.admin.common.constant.ExcelConstants;
+import com.fourdspace.admin.common.excel.ExcelSupport;
+import com.fourdspace.admin.dto.system.excel.ExcelImportResult;
 import com.fourdspace.admin.entity.system.user.SysUser;
 import com.fourdspace.admin.service.system.user.SysUserService;
 import com.fourdspace.admin.service.system.role.SysRoleService;
@@ -16,6 +19,7 @@ import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 系统用户管理接口（演示 MyBatis-Plus CRUD、分页与 Sa-Token 权限校验）。
@@ -105,5 +110,34 @@ public class SysUserController {
     @PutMapping("/{id}/roles")
     public R<Boolean> assignRoles(@PathVariable long id, @Valid @RequestBody UserRolesRequest request) {
         return R.ok(roleService.assign(id, request));
+    }
+
+    @Operation(summary = "导出用户")
+    @SaCheckPermission(ExcelConstants.PERMISSION_USER_EXPORT)
+    @OperLog(module = ExcelConstants.MODULE_USER, action = ExcelConstants.ACTION_USER_EXPORT, type = OperType.EXPORT)
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export(@RequestParam(required = false) String username,
+                                         @RequestParam(required = false) String nickname,
+                                         @RequestParam(required = false) String phone,
+                                         @RequestParam(required = false) Integer status) {
+        byte[] content = sysUserService.exportUsers(username, nickname, phone, status);
+        return ExcelSupport.attachment(content, ExcelSupport.fileName(ExcelConstants.FILE_PREFIX_USERS, false));
+    }
+
+    @Operation(summary = "下载用户导入模板")
+    @SaCheckPermission(ExcelConstants.PERMISSION_USER_IMPORT)
+    @OperLog(module = ExcelConstants.MODULE_USER, action = ExcelConstants.ACTION_USER_TEMPLATE, type = OperType.EXPORT)
+    @GetMapping("/import-template")
+    public ResponseEntity<byte[]> importTemplate() {
+        byte[] content = sysUserService.userImportTemplate();
+        return ExcelSupport.attachment(content, ExcelSupport.fileName(ExcelConstants.FILE_PREFIX_USERS, true));
+    }
+
+    @Operation(summary = "导入用户")
+    @SaCheckPermission(ExcelConstants.PERMISSION_USER_IMPORT)
+    @OperLog(module = ExcelConstants.MODULE_USER, action = ExcelConstants.ACTION_USER_IMPORT, type = OperType.IMPORT)
+    @PostMapping("/import")
+    public R<ExcelImportResult> importUsers(@RequestParam("file") MultipartFile file) {
+        return R.ok(sysUserService.importUsers(file));
     }
 }

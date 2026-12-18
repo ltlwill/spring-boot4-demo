@@ -3,6 +3,7 @@ import { computed, h, onMounted, reactive, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import dayjs from 'dayjs'
 import {
+  Download,
   ListTree,
   Pencil,
   Plus,
@@ -11,6 +12,7 @@ import {
   Save,
   Search,
   Trash2,
+  Upload,
   X,
 } from 'lucide-vue-next'
 import {
@@ -36,17 +38,22 @@ import {
   createDictTypeApi,
   deleteDictItemApi,
   deleteDictTypeApi,
+  dictImportTemplateApi,
+  exportDictsApi,
+  importDictsApi,
   listDictItemsApi,
   pageDictsApi,
   updateDictItemApi,
   updateDictTypeApi,
 } from '@/api/dict'
-import type { SysDictItem, SysDictType } from '@/api/dict'
+import type { DictExportQuery, SysDictItem, SysDictType } from '@/api/dict'
 import { usePageAccess } from '@/composables/usePageAccess'
 import { useMenuIcon } from '@/composables/useMenuIcon'
 import { useDictStore } from '@/stores/dict'
 import DictSelect from '@/components/DictSelect.vue'
 import DictTag from '@/components/DictTag.vue'
+import ExcelImportDialog from '@/components/ExcelImportDialog.vue'
+import { readExportError, saveBlob } from '@/utils/audit-log'
 import { t, i18n } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 import {
@@ -66,6 +73,8 @@ const { store, ensureAccess } = usePageAccess('dict:list')
 const pageIcon = useMenuIcon()
 const dictStore = useDictStore()
 const loading = ref(false)
+const exporting = ref(false)
+const importVisible = ref(false)
 const deletingId = ref<number | null>(null)
 const tableData = ref<SysDictType[]>([])
 const total = ref(0)
@@ -77,6 +86,13 @@ const filters = reactive<{ dictName: string; dictCode: string; status: '' | '0' 
 })
 const hasFilters = computed(() => Boolean(filters.dictName.trim() || filters.dictCode.trim() || filters.status !== ''))
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageQuery.size)))
+const importRules = computed(() => [
+  t('excel.importRulesBasic'),
+  t('dict.importRuleSheets'),
+  t('dict.importRuleMatch'),
+  t('dict.importRuleNoDelete'),
+  t('dict.importRuleColumns'),
+])
 
 const dialogVisible = ref(false)
 const editing = ref<SysDictType | null>(null)
@@ -328,6 +344,14 @@ const itemColumns = computed<DataTableColumns<SysDictItem>>(() => {
   ]
 })
 
+function filterQuery(): DictExportQuery {
+  return {
+    ...(filters.dictName.trim() ? { dictName: filters.dictName.trim() } : {}),
+    ...(filters.dictCode.trim() ? { dictCode: filters.dictCode.trim() } : {}),
+    ...(filters.status !== '' ? { status: Number(filters.status) as 0 | 1 } : {}),
+  }
+}
+
 async function loadData(force = true): Promise<void> {
   if (loading.value) return
   loading.value = true
@@ -335,9 +359,7 @@ async function loadData(force = true): Promise<void> {
     if (!await ensureAccess('dict:list', force)) return
     const res = await pageDictsApi({
       ...pageQuery,
-      ...(filters.dictName.trim() ? { dictName: filters.dictName.trim() } : {}),
-      ...(filters.dictCode.trim() ? { dictCode: filters.dictCode.trim() } : {}),
-      ...(filters.status !== '' ? { status: Number(filters.status) as 0 | 1 } : {}),
+      ...filterQuery(),
     })
     tableData.value = res.records ?? []
     total.value = res.total ?? 0
@@ -351,6 +373,34 @@ async function loadData(force = true): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+async function exportDicts(): Promise<void> {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    if (!await ensureAccess('dict:export')) return
+    const blob = await exportDictsApi(filterQuery())
+    const error = await readExportError(blob)
+    if (error !== null) throw new Error(error || t('excel.exportFailed'))
+    saveBlob(blob, `dicts-${dayjs().format('YYYYMMDDHHmmss')}.xlsx`)
+    toast.success(t('excel.exportSuccess'))
+  } catch (error) {
+    toast.error((error as Error)?.message || t('excel.exportFailed'))
+  } finally {
+    exporting.value = false
+  }
+}
+
+async function openImport(): Promise<void> {
+  if (!await ensureAccess('dict:import')) return
+  importVisible.value = true
+}
+
+function onImported(): void {
+  dictStore.reset()
+  if (drawerType.value) void loadItems()
+  void loadData(false)
 }
 
 function search(): void {
@@ -553,6 +603,17 @@ onMounted(() => {
           <NButton v-permission="'dict:add'" type="primary" size="small" :disabled="loading" @click="openEditor()">
             <template #icon><Plus :size="16" /></template>
             {{ t('dict.create') }}
+          </NButton>
+          <NButton v-permission="'dict:export'" type="primary" size="small" :disabled="loading || exporting" @click="exportDicts">
+            <template #icon>
+              <RefreshCw v-if="exporting" :size="16" class="animate-spin" />
+              <Download v-else :size="16" />
+            </template>
+            {{ t('excel.export') }}
+          </NButton>
+          <NButton v-permission="'dict:import'" type="primary" size="small" :disabled="loading || exporting" @click="openImport">
+            <template #icon><Upload :size="16" /></template>
+            {{ t('excel.import') }}
           </NButton>
           <NButton type="primary" size="small" :disabled="loading" @click="loadData()">
             <template #icon><RefreshCw :size="16" :class="{ 'animate-spin': loading }" /></template>
@@ -907,5 +968,15 @@ onMounted(() => {
         </div>
       </template>
     </NModal>
+
+    <ExcelImportDialog
+      v-model:show="importVisible"
+      :title="t('dict.importTitle')"
+      template-name="dicts-template.xlsx"
+      :download-template="dictImportTemplateApi"
+      :import-file="importDictsApi"
+      :rules="importRules"
+      @imported="onImported"
+    />
   </NCard>
 </template>

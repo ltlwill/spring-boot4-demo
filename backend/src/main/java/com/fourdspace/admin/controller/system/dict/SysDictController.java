@@ -6,9 +6,12 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.fourdspace.admin.audit.annotation.OperLog;
 import com.fourdspace.admin.audit.annotation.OperType;
 import com.fourdspace.admin.common.api.R;
+import com.fourdspace.admin.common.constant.ExcelConstants;
+import com.fourdspace.admin.common.excel.ExcelSupport;
 import com.fourdspace.admin.dto.system.dict.DictItemRequest;
 import com.fourdspace.admin.dto.system.dict.DictOptionVO;
 import com.fourdspace.admin.dto.system.dict.DictTypeRequest;
+import com.fourdspace.admin.dto.system.excel.ExcelImportResult;
 import com.fourdspace.admin.entity.system.dict.SysDictItem;
 import com.fourdspace.admin.entity.system.dict.SysDictType;
 import com.fourdspace.admin.service.system.dict.SysDictService;
@@ -16,6 +19,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -107,5 +112,33 @@ public class SysDictController {
     @DeleteMapping("/{id}/items/{itemId}")
     public R<Boolean> removeItem(@PathVariable long id, @PathVariable long itemId) {
         return R.ok(dictService.removeItem(id, itemId));
+    }
+
+    @Operation(summary = "导出字典（字典类型与字典项双工作表）")
+    @SaCheckPermission(ExcelConstants.PERMISSION_DICT_EXPORT)
+    @OperLog(module = ExcelConstants.MODULE_DICT, action = ExcelConstants.ACTION_DICT_EXPORT, type = OperType.EXPORT)
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export(@RequestParam(required = false) String dictName,
+                                         @RequestParam(required = false) String dictCode,
+                                         @RequestParam(required = false) Integer status) {
+        byte[] content = dictService.exportDicts(dictName, dictCode, status);
+        return ExcelSupport.attachment(content, ExcelSupport.fileName(ExcelConstants.FILE_PREFIX_DICTS, false));
+    }
+
+    @Operation(summary = "下载字典导入模板")
+    @SaCheckPermission(ExcelConstants.PERMISSION_DICT_IMPORT)
+    @OperLog(module = ExcelConstants.MODULE_DICT, action = ExcelConstants.ACTION_DICT_TEMPLATE, type = OperType.EXPORT)
+    @GetMapping("/import-template")
+    public ResponseEntity<byte[]> importTemplate() {
+        byte[] content = dictService.dictImportTemplate();
+        return ExcelSupport.attachment(content, ExcelSupport.fileName(ExcelConstants.FILE_PREFIX_DICTS, true));
+    }
+
+    @Operation(summary = "导入字典（字典类型与字典项双工作表）")
+    @SaCheckPermission(ExcelConstants.PERMISSION_DICT_IMPORT)
+    @OperLog(module = ExcelConstants.MODULE_DICT, action = ExcelConstants.ACTION_DICT_IMPORT, type = OperType.IMPORT)
+    @PostMapping("/import")
+    public R<ExcelImportResult> importDicts(@RequestParam("file") MultipartFile file) {
+        return R.ok(dictService.importDicts(file));
     }
 }

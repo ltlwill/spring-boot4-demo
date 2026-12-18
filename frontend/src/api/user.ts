@@ -1,4 +1,6 @@
 import { http } from '@/utils/request'
+import { downloadExcel, uploadExcel } from './excel'
+import type { ExcelImportResult } from './excel'
 
 export interface SysUser {
   id?: number
@@ -58,3 +60,14 @@ export function deleteUserApi(id: number): Promise<boolean> {
 export function resetUserPasswordApi(id: number, password: string): Promise<boolean> {
   return http.put<boolean>(`/users/${id}/password`, { password })
 }
+
+export type UserExportQuery = Omit<UserPageQuery, 'current' | 'size'>
+
+export const exportUsersApi = (params: UserExportQuery = {}): Promise<Blob> =>
+  downloadExcel('/users/export', { ...params })
+
+export const userImportTemplateApi = (): Promise<Blob> =>
+  downloadExcel('/users/import-template')
+
+export const importUsersApi = (file: File): Promise<ExcelImportResult> =>
+  uploadExcel('/users/import', file)

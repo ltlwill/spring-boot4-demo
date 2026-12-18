@@ -10,12 +10,13 @@ import com.fourdspace.admin.audit.annotation.OperLog;
 import com.fourdspace.admin.audit.annotation.OperType;
 import com.fourdspace.admin.common.api.R;
 import com.fourdspace.admin.common.exception.BusinessException;
-import com.fourdspace.admin.config.AuthProperties;
 import com.fourdspace.admin.config.WeComProperties;
 import com.fourdspace.admin.dto.auth.ChangePasswordRequest;
 import com.fourdspace.admin.dto.auth.LoginRequest;
 import com.fourdspace.admin.entity.system.user.SysUser;
 import com.fourdspace.admin.service.system.menu.SysMenuService;
+import com.fourdspace.admin.service.system.config.SysConfigService;
+import com.fourdspace.admin.service.system.online.OnlineSessionService;
 import com.fourdspace.admin.service.system.user.SysUserService;
 import com.fourdspace.admin.service.auth.WeComAuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -54,7 +55,8 @@ public class AuthController {
 
     private final WeComAuthService weComAuthService;
     private final WeComProperties weComProperties;
-    private final AuthProperties authProperties;
+    private final SysConfigService sysConfigService;
+    private final OnlineSessionService onlineSessionService;
     private final SysMenuService menuService;
     private final SysUserService userService;
     private final AuditLogRecorder auditLogRecorder;
@@ -71,13 +73,14 @@ public class AuthController {
             throw e;
         }
         if (Boolean.TRUE.equals(request.getRememberMe())) {
-            long rememberMeSeconds = authProperties.autoLoginSeconds();
+            long rememberMeSeconds = sysConfigService.getAutoLoginSeconds();
             StpUtil.login(user.getId(), new SaLoginParameter()
                     .setTimeout(rememberMeSeconds)
                     .setActiveTimeout(rememberMeSeconds));
         } else {
             StpUtil.login(user.getId());
         }
+        onlineSessionService.recordLoginMetadata(LoginAuthType.PASSWORD);
 
         auditLogRecorder.recordLoginSuccess(user.getId(), user.getUsername(), LoginAuthType.PASSWORD);
         SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
@@ -158,7 +161,7 @@ public class AuthController {
     @GetMapping("/login-config")
     public R<Map<String, Object>> loginConfig() {
         Map<String, Object> data = new HashMap<>(1);
-        data.put("autoLoginDays", authProperties.getAutoLoginDays());
+        data.put("autoLoginDays", sysConfigService.getAutoLoginDays());
         return R.ok(data);
     }
 

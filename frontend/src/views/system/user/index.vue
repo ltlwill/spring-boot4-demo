@@ -3,6 +3,7 @@ import { computed, h, onMounted, reactive, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import dayjs from 'dayjs'
 import {
+  Download,
   KeyRound,
   Pencil,
   Plus,
@@ -12,6 +13,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  Upload,
   X,
 } from 'lucide-vue-next'
 import {
@@ -27,15 +29,17 @@ import {
   NSelect,
 } from 'naive-ui'
 import type { DataTableColumns, PaginationProps, SelectOption } from 'naive-ui'
-import { createUserApi, deleteUserApi, pageUsersApi, resetUserPasswordApi, updateUserApi } from '@/api/user'
-import type { SysUser } from '@/api/user'
+import { createUserApi, deleteUserApi, exportUsersApi, importUsersApi, pageUsersApi, resetUserPasswordApi, updateUserApi, userImportTemplateApi } from '@/api/user'
+import type { SysUser, UserExportQuery } from '@/api/user'
 import { confirm } from '@/composables/confirm'
 import { t } from '@/i18n'
 import { usePageAccess } from '@/composables/usePageAccess'
 import { useMenuIcon } from '@/composables/useMenuIcon'
 import { useDict } from '@/composables/useDict'
 import { canDeleteUser, passwordError, passwordStrengthError, userStatusPayload } from '@/utils/role-management'
+import { readExportError, saveBlob } from '@/utils/audit-log'
 import DictTag from '@/components/DictTag.vue'
+import ExcelImportDialog from '@/components/ExcelImportDialog.vue'
 import UserRolesDialog from './UserRolesDialog.vue'
 import PasswordStrengthMeter from '@/components/PasswordStrengthMeter.vue'
 
@@ -47,6 +51,8 @@ const assignmentUser = ref<SysUser | null>(null)
 const editingUser = ref<SysUser | null>(null)
 const deletingId = ref<number | null>(null)
 const loading = ref(false)
+const exporting = ref(false)
+const importVisible = ref(false)
 const tableData = ref<SysUser[]>([])
 const total = ref(0)
 const pageQuery = reactive({ current: 1, size: 10 })
@@ -59,6 +65,12 @@ const filters = reactive<{ username: string; nickname: string; phone: string; st
 const hasFilters = computed(
   () => Boolean(filters.username.trim() || filters.nickname.trim() || filters.phone.trim() || filters.status !== ''),
 )
+const importRules = computed(() => [
+  t('excel.importRulesBasic'),
+  t('user.importRuleMatch'),
+  t('user.importRuleAdmin'),
+  t('user.importRuleColumns'),
+])
 
 const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
@@ -256,6 +268,15 @@ const tableScrollX = computed(() =>
   columns.value.reduce((sum, column) => sum + (typeof column.width === 'number' ? column.width : 0), 0),
 )
 
+function filterQuery(): UserExportQuery {
+  return {
+    ...(filters.username.trim() ? { username: filters.username.trim() } : {}),
+    ...(filters.nickname.trim() ? { nickname: filters.nickname.trim() } : {}),
+    ...(filters.phone.trim() ? { phone: filters.phone.trim() } : {}),
+    ...(filters.status !== '' ? { status: Number(filters.status) } : {}),
+  }
+}
+
 async function loadData(force = true): Promise<void> {
   if (loading.value) return
   loading.value = true
@@ -264,10 +285,7 @@ async function loadData(force = true): Promise<void> {
     const res = await pageUsersApi({
       current: pageQuery.current,
       size: pageQuery.size,
-      ...(filters.username.trim() ? { username: filters.username.trim() } : {}),
-      ...(filters.nickname.trim() ? { nickname: filters.nickname.trim() } : {}),
-      ...(filters.phone.trim() ? { phone: filters.phone.trim() } : {}),
-      ...(filters.status !== '' ? { status: Number(filters.status) } : {}),
+      ...filterQuery(),
     })
     tableData.value = res.records ?? []
     total.value = res.total ?? 0
@@ -276,6 +294,32 @@ async function loadData(force = true): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+async function exportUsers(): Promise<void> {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    if (!await ensureAccess('user:export')) return
+    const blob = await exportUsersApi(filterQuery())
+    const error = await readExportError(blob)
+    if (error !== null) throw new Error(error || t('excel.exportFailed'))
+    saveBlob(blob, `users-${dayjs().format('YYYYMMDDHHmmss')}.xlsx`)
+    toast.success(t('excel.exportSuccess'))
+  } catch (error) {
+    toast.error((error as Error)?.message || t('excel.exportFailed'))
+  } finally {
+    exporting.value = false
+  }
+}
+
+async function openImport(): Promise<void> {
+  if (!await ensureAccess('user:import')) return
+  importVisible.value = true
+}
+
+function onImported(): void {
+  void loadData(false)
 }
 
 function handleSearch(): void {
@@ -454,6 +498,17 @@ onMounted(() => {
           <NButton v-permission="'user:add'" type="primary" size="small" :disabled="loading" @click="openCreate">
             <template #icon><Plus :size="16" /></template>
             {{ t('user.create') }}
+          </NButton>
+          <NButton v-permission="'user:export'" type="primary" size="small" :disabled="loading || exporting" @click="exportUsers">
+            <template #icon>
+              <RefreshCw v-if="exporting" :size="16" class="animate-spin" />
+              <Download v-else :size="16" />
+            </template>
+            {{ t('excel.export') }}
+          </NButton>
+          <NButton v-permission="'user:import'" type="primary" size="small" :disabled="loading || exporting" @click="openImport">
+            <template #icon><Upload :size="16" /></template>
+            {{ t('excel.import') }}
           </NButton>
           <NButton type="primary" size="small" :disabled="loading" @click="loadData()">
             <template #icon><RefreshCw :size="16" :class="{ 'animate-spin': loading }" /></template>
@@ -731,5 +786,14 @@ onMounted(() => {
     </NModal>
 
     <UserRolesDialog :user="assignmentUser" @close="assignmentUser = null" @saved="loadData(false)" />
+    <ExcelImportDialog
+      v-model:show="importVisible"
+      :title="t('user.importTitle')"
+      template-name="users-template.xlsx"
+      :download-template="userImportTemplateApi"
+      :import-file="importUsersApi"
+      :rules="importRules"
+      @imported="onImported"
+    />
   </NCard>
 </template>

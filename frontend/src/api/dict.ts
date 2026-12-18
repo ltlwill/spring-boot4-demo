@@ -1,4 +1,6 @@
 import { http } from '@/utils/request'
+import { downloadExcel, uploadExcel } from './excel'
+import type { ExcelImportResult } from './excel'
 import type { PageQuery, PageResult } from './user'
 
 export type DictStatus = 0 | 1
@@ -90,3 +92,14 @@ export const updateDictItemApi = (id: number, data: DictItemUpdate): Promise<boo
 
 export const deleteDictItemApi = (id: number, itemId: number): Promise<boolean> =>
   http.delete(`/dicts/${id}/items/${itemId}`)
+
+export type DictExportQuery = Omit<DictPageQuery, 'current' | 'size'>
+
+export const exportDictsApi = (params: DictExportQuery = {}): Promise<Blob> =>
+  downloadExcel('/dicts/export', { ...params })
+
+export const dictImportTemplateApi = (): Promise<Blob> =>
+  downloadExcel('/dicts/import-template')
+
+export const importDictsApi = (file: File): Promise<ExcelImportResult> =>
+  uploadExcel('/dicts/import', file)

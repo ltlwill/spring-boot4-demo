@@ -4,10 +4,15 @@ import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.dynamic.datasource.annotation.DS;
 import com.fourdspace.admin.common.constant.DataSourceNames;
+import com.fourdspace.admin.common.constant.ExcelConstants;
+import com.fourdspace.admin.common.excel.ExcelSupport;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fourdspace.admin.common.exception.BusinessException;
+import com.fourdspace.admin.dto.system.excel.ExcelImportResult;
+import com.fourdspace.admin.dto.system.role.RoleExcelRow;
 import com.fourdspace.admin.dto.system.role.RoleMenusRequest;
 import com.fourdspace.admin.dto.system.role.RoleRequest;
 import com.fourdspace.admin.dto.system.user.UserRolesRequest;
@@ -21,11 +26,17 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -35,6 +46,11 @@ public class SysRoleService {
     private final SysRoleMapper roleMapper;
     private final SysUserMapper userMapper;
     private final SysMenuMapper menuMapper;
+
+    private static final Pattern ROLE_CODE_PATTERN = Pattern.compile("[a-z][a-z0-9:_-]{0,63}");
+    private static final int MAX_ROLE_NAME_LENGTH = 64;
+    private static final int MAX_ROLE_NAME_EN_LENGTH = 64;
+    private static final int MAX_REMARK_LENGTH = 255;
 
     public IPage<SysRole> page(long current, long size, String name, String code, Integer status) {
         if (current < 1 || size < 1 || size > 100 || (status != null && status != 0 && status != 1)) {
@@ -256,6 +272,164 @@ public class SysRoleService {
             }
         }
         return List.copyOf(result);
+    }
+
+    public byte[] exportRoles(String name, String code, Integer status) {
+        if (status != null && status != 0 && status != 1) {
+            throw new BusinessException("状态参数不正确");
+        }
+        LambdaQueryWrapper<SysRole> query = Wrappers.<SysRole>lambdaQuery()
+                .and(StrUtil.isNotBlank(name), q -> q
+                        .like(SysRole::getRoleName, StrUtil.trim(name))
+                        .or()
+                        .like(SysRole::getRoleNameEn, StrUtil.trim(name)))
+                .like(StrUtil.isNotBlank(code), SysRole::getRoleCode, StrUtil.trim(code))
+                .eq(status != null, SysRole::getStatus, status);
+        Long count = roleMapper.selectCount(query);
+        if (count != null && count > ExcelSupport.MAX_EXPORT_ROWS) {
+            throw new BusinessException("导出数据超过 " + ExcelSupport.MAX_EXPORT_ROWS + " 行，请缩小筛选范围后重试");
+        }
+        query.orderByAsc(SysRole::getSortOrder).orderByAsc(SysRole::getId);
+        List<RoleExcelRow> rows = roleMapper.selectList(query).stream()
+                .map(this::toRoleExportRow)
+                .toList();
+        return ExcelSupport.write(rows, RoleExcelRow.class, ExcelConstants.SHEET_ROLE);
+    }
+
+    public byte[] roleImportTemplate() {
+        return ExcelSupport.write(List.of(), RoleExcelRow.class, ExcelConstants.SHEET_ROLE);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public ExcelImportResult importRoles(MultipartFile file) {
+        lockAndCheck(ExcelConstants.PERMISSION_ROLE_IMPORT);
+        byte[] content = ExcelSupport.readImportBytes(file);
+        List<ExcelSupport.SheetRow<RoleExcelRow>> rows = ExcelSupport.readSheetByIndex(
+                content, RoleExcelRow.class, 0, ExcelSupport.MAX_IMPORT_ROWS);
+        if (rows.isEmpty()) {
+            throw new BusinessException("导入文件没有可导入的数据");
+        }
+
+        Map<String, SysRole> existingByCode = new HashMap<>();
+        for (SysRole role : roleMapper.selectList(null)) {
+            if (role.getRoleCode() != null) {
+                existingByCode.put(role.getRoleCode(), role);
+            }
+        }
+
+        Set<String> seenCodes = new HashSet<>();
+        List<ExcelImportResult.RowError> errors = new ArrayList<>();
+        List<RoleImportPlan> plans = new ArrayList<>();
+        for (ExcelSupport.SheetRow<RoleExcelRow> sheetRow : rows) {
+            RoleExcelRow row = sheetRow.data();
+            List<String> rowErrors = new ArrayList<>();
+
+            String roleCode = StrUtil.trim(row.getRoleCode());
+            SysRole existing = null;
+            if (StrUtil.isBlank(roleCode)) {
+                rowErrors.add("角色编码不能为空");
+            } else if (!ROLE_CODE_PATTERN.matcher(roleCode).matches()) {
+                rowErrors.add("角色编码须以小写字母开头，只能包含小写字母、数字、冒号、下划线和短横线，最长64位");
+            } else {
+                if (!seenCodes.add(roleCode)) {
+                    rowErrors.add("角色编码在文件中重复：" + roleCode);
+                }
+                if ("admin".equals(roleCode)) {
+                    rowErrors.add("admin 为内置角色，不允许通过导入修改");
+                } else {
+                    existing = existingByCode.get(roleCode);
+                    if (existing != null) {
+                        try {
+                            checkManageable(existing);
+                        } catch (BusinessException e) {
+                            rowErrors.add(e.getMessage());
+                        }
+                    }
+                }
+            }
+
+            String roleName = StrUtil.trim(row.getRoleName());
+            if (StrUtil.isBlank(roleName)) {
+                rowErrors.add("角色名称不能为空");
+            } else if (roleName.length() > MAX_ROLE_NAME_LENGTH) {
+                rowErrors.add("角色名称不能超过" + MAX_ROLE_NAME_LENGTH + "个字符");
+            }
+
+            String roleNameEn = StrUtil.trimToEmpty(row.getRoleNameEn());
+            if (roleNameEn.length() > MAX_ROLE_NAME_EN_LENGTH) {
+                rowErrors.add("英文名称不能超过" + MAX_ROLE_NAME_EN_LENGTH + "个字符");
+            }
+
+            String remark = StrUtil.trimToEmpty(row.getRemark());
+            if (remark.length() > MAX_REMARK_LENGTH) {
+                rowErrors.add("备注不能超过" + MAX_REMARK_LENGTH + "个字符");
+            }
+
+            Integer status = ExcelSupport.parseStatus(row.getStatus(), rowErrors);
+            Integer sortOrder = ExcelSupport.parseSortOrder(row.getSortOrder(), rowErrors);
+
+            if (!rowErrors.isEmpty()) {
+                errors.add(new ExcelImportResult.RowError(sheetRow.rowNumber(), String.join("；", rowErrors)));
+                continue;
+            }
+            plans.add(new RoleImportPlan(existing, roleName, roleNameEn, roleCode, status, sortOrder, remark));
+        }
+
+        if (!errors.isEmpty()) {
+            return ExcelImportResult.failed(rows.size(), errors);
+        }
+
+        for (RoleImportPlan plan : plans) {
+            if (plan.existing() == null) {
+                SysRole role = new SysRole();
+                role.setRoleName(plan.roleName());
+                role.setRoleNameEn(plan.roleNameEn());
+                role.setRoleCode(plan.roleCode());
+                role.setStatus(plan.status());
+                role.setSortOrder(plan.sortOrder());
+                role.setRemark(plan.remark());
+                role.setVersion(0);
+                try {
+                    if (roleMapper.insert(role) != 1) {
+                        throw new BusinessException("导入角色失败，请稍后重试");
+                    }
+                } catch (DuplicateKeyException e) {
+                    throw new BusinessException("角色编码已存在");
+                }
+            } else {
+                SysRole existing = plan.existing();
+                SysRole role = new SysRole();
+                role.setId(existing.getId());
+                role.setVersion(existing.getVersion());
+                role.setRoleName(plan.roleName());
+                role.setRoleNameEn(plan.roleNameEn());
+                role.setRoleCode(plan.roleCode());
+                role.setStatus(plan.status());
+                role.setSortOrder(plan.sortOrder());
+                role.setRemark(plan.remark());
+                try {
+                    checkChanged(roleMapper.updateById(role));
+                } catch (DuplicateKeyException e) {
+                    throw new BusinessException("角色编码已存在");
+                }
+            }
+        }
+        return ExcelImportResult.success(rows.size());
+    }
+
+    private RoleExcelRow toRoleExportRow(SysRole role) {
+        return new RoleExcelRow(
+                ExcelSupport.escapeFormula(role.getRoleName()),
+                ExcelSupport.escapeFormula(StrUtil.nullToEmpty(role.getRoleNameEn())),
+                ExcelSupport.escapeFormula(role.getRoleCode()),
+                role.getStatus() != null && role.getStatus() == 1
+                        ? ExcelConstants.TEXT_ENABLED : ExcelConstants.TEXT_DISABLED,
+                role.getSortOrder() == null ? "0" : String.valueOf(role.getSortOrder()),
+                ExcelSupport.escapeFormula(StrUtil.nullToEmpty(role.getRemark())));
+    }
+
+    private record RoleImportPlan(SysRole existing, String roleName, String roleNameEn, String roleCode,
+                                  Integer status, Integer sortOrder, String remark) {
     }
 
     private void checkMutable(SysRole role) {

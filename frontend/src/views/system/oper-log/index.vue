@@ -65,6 +65,7 @@ const operTypeOptions = computed<SelectOption[]>(() => [
   { label: t('operLogPage.typeGrant'), value: '4' },
   { label: t('operLogPage.typeExport'), value: '5' },
   { label: t('operLogPage.typeOther'), value: '6' },
+  { label: t('operLogPage.typeImport'), value: '7' },
 ])
 const statusOptions = computed<SelectOption[]>(() => [
   { label: t('operLogPage.allStatuses'), value: '' },
@@ -87,6 +88,7 @@ const OPER_TYPE_KEYS: Record<number, MessageKey> = {
   4: 'operLogPage.typeGrant',
   5: 'operLogPage.typeExport',
   6: 'operLogPage.typeOther',
+  7: 'operLogPage.typeImport',
 }
 
 function formatTime(value?: string | null): string {
@@ -106,7 +108,8 @@ function operTypeMeta(value?: number | null): { text: string; type: 'default' | 
     : value === 2 ? 'info'
       : value === 3 ? 'error'
         : value === 4 ? 'warning'
-          : 'default'
+          : value === 7 ? 'success'
+            : 'default'
   return { text: t(key), type }
 }
 

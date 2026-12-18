@@ -11,7 +11,8 @@ public enum OperType {
     DELETE(3),
     GRANT(4),
     EXPORT(5),
-    OTHER(6);
+    OTHER(6),
+    IMPORT(7);
 
     private final int code;
 

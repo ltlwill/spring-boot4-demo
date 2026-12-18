@@ -149,6 +149,9 @@ spring.datasource.dynamic:
 # -------------------------------------------------------------------
 auth:
   auto-login-days: ${AUTH_AUTO_LOGIN_DAYS:30}
+  max-fail-count: ${AUTH_LOGIN_MAX_FAIL_COUNT:5}
+  lock-minutes: ${AUTH_LOGIN_LOCK_MINUTES:15}
+  password-min-length: ${AUTH_PASSWORD_MIN_LENGTH:8}
 
 # -------------------------------------------------------------------
 # 企业微信扫码登录
