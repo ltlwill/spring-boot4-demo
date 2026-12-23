@@ -1,0 +1,447 @@
+user www-data;
+worker_processes auto;
+pid /run/nginx.pid;
+error_log /var/log/nginx/error.log;
+include /etc/nginx/modules-enabled/*.conf;
+
+events {
+	worker_connections 10240;
+	# multi_accept on;
+}
+
+http {
+
+	##
+	# Basic Settings
+	##
+
+	sendfile on;
+	tcp_nopush on;
+	types_hash_max_size 2048;
+	# server_tokens off;
+
+	# server_names_hash_bucket_size 64;
+	# server_name_in_redirect off;
+
+	include /etc/nginx/mime.types;
+	default_type application/octet-stream;
+
+	##
+	# SSL Settings
+	##
+
+	ssl_protocols TLSv1 TLSv1.1 TLSv1.2 TLSv1.3; # Dropping SSLv3, ref: POODLE
+	ssl_prefer_server_ciphers on;
+
+	##
+	# Logging Settings
+	##
+
+	access_log /var/log/nginx/access.log;
+
+	##
+	# Gzip Settings
+	##
+
+	gzip on;
+
+	gzip_vary on;
+        gzip_proxied any;
+	gzip_comp_level 6;
+	gzip_buffers 16 8k;
+	gzip_http_version 1.1;
+	gzip_types text/plain text/css text/javascript text/xml text/x-component application/javascript application/x-javascript application/xml application/json application/xhtml+xml application/rss+xml application/atom+xml image/svg+xml;
+	##
+	# Virtual Host Configs
+	##
+
+	server {
+	    listen 8090;
+	    server_name 192.168.0.10;	
+
+	    add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate";
+	    add_header Pragma "no-cache";
+	    add_header Expires "0";
+
+	    location / {
+	        root /home/visitor;
+		# index index.html;
+		index index.html index.html;
+		try_files $uri $uri/ /index.html;
+	    }
+
+	    location /mbti-test {
+	        alias /home/mbti-test/;
+		index index.html index.html;
+		try_files $uri $uri/ /index.html;
+	    }
+
+	    location /salary-view {
+	        alias /home/salary-view/;
+		index index.html index.html;
+		try_files $uri $uri/ /index.html;
+	    }
+
+	    location /project-mgr {
+	        alias /home/h5-apps/project-mgr/dist/;
+                index index.html index.html;
+		try_files $uri $uri/ /index.html;
+	    }
+
+	    location /project-mgr2 {
+	        alias /home/h5-apps/project-mgr2/dist/;
+	        index index.html index.html;
+	        try_files $uri $uri/ /index.html;
+	    }
+
+	    location /project-schedule-mgr {
+	        alias /home/project-schedule-mgr/frontend/dist/;
+		index index.html index.html;
+		try_files $uri $uri/ /project-schedule-mgr/index.html;
+	    }
+
+	    location /server-api/ {
+	       proxy_pass http://192.168.0.10:48080/;
+               proxy_set_header Host $http_host;
+               proxy_set_header X_Real_IP $remote_addr;
+               proxy_set_header REMOTE-HOST $remote_addr;
+               proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	    }
+
+	    location /api/ {
+	        proxy_pass http://192.168.0.10:18083/;
+	        proxy_set_header Host $http_host;
+	        proxy_set_header X_Real_IP $remote_addr;
+	        proxy_set_header REMOTE-HOST $remote_addr;
+	        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;	       
+	    }
+
+	    #location / {
+		    #return 404;
+	       #}
+	}
+
+	server {
+	    listen 8091;
+	    server_name 192.168.0.10;
+
+            location / {
+                root /home/login;
+		#alias /home/login/;
+                index index.html index.html;
+                try_files $uri $uri/ /index.html;
+            }
+
+	    location /login-api/ {
+               proxy_pass http://192.168.0.10:9091/;
+               proxy_set_header Host $http_host;
+               proxy_set_header X_Real_IP $remote_addr;
+               proxy_set_header REMOTE-HOST $remote_addr;
+               proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            }
+
+	}
+
+	server {
+            listen 8092;
+            server_name 192.168.0.10;
+
+            location / {
+                root /home/employee;
+                #alias /home/login/;
+                index index.html index.html;
+                try_files $uri $uri/ /index.html;
+            }
+
+            location /server-api/ {
+               proxy_pass http://192.168.0.10:48080/;
+               proxy_set_header Host $http_host;
+               proxy_set_header X_Real_IP $remote_addr;
+               proxy_set_header REMOTE-HOST $remote_addr;
+               proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            }
+
+        }
+
+	server {
+	    listen 8093;
+    	    server_name 192.168.0.10;
+
+	    location / {
+	        root /home/reward-dashboard-ui;
+		index index.html index.html;
+		try_files $uri $uri/ /index.html;
+	    }	  
+
+	    location /server-api/ {
+               proxy_pass http://192.168.0.10:48080/;
+               proxy_set_header Host $http_host;
+               proxy_set_header X_Real_IP $remote_addr;
+               proxy_set_header REMOTE-HOST $remote_addr;
+               proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            }
+	}
+
+	server {
+	    listen 8094;
+	    server_name 192.168.0.10;
+
+	    location / {
+	        root /home/project-tpt-data-ui;
+		index index.html index.html;
+		try_files $uri $uri/ /index.html;
+	    }
+
+	    location /server-api/ {
+	        proxy_pass http://192.168.0.10:48080/;
+	        proxy_set_header Host $http_host;
+                proxy_set_header X_Real_IP $remote_addr;
+                proxy_set_header REMOTE-HOST $remote_addr;
+                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            }
+	}
+
+	server {
+	  listen 8095;
+	  server_name 192.168.0.10;
+
+          location / {
+	      root /home/xinghan-rma-admin/dist;
+	      index index.html index.html;
+	      try_files $uri $uri/ /index.html;
+	  }
+
+	  location /admin-api/ {
+	      proxy_pass http://192.168.0.10:48080/admin-api/;
+	      proxy_set_header Host $http_host;
+	      proxy_set_header X_Real_IP $remote_addr;
+	      proxy_set_header REMOTE-HOST $remote_addr;
+	      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	  }
+	}
+
+	server {
+	    listen 8070;
+	    server_name 192.168.0.10;
+
+	    location / {
+	       root /home/xinghan-cloud/xinghan-admin-ww/dist-prod;
+	       index index.html index.html;
+	       try_files $uri $uri/ /index.html;
+	    }
+
+	    location /server-api/ {
+	        proxy_pass http://192.168.0.10:48080/;
+	        proxy_set_header Host $http_host;
+	        proxy_set_header X_Real_IP $remote_addr;
+	        proxy_set_header REMOTE-HOST $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	    }
+	}
+
+	server {
+	    listen 8080;
+    	    server_name 192.168.0.10;
+            
+	    location / {
+		#root /home/projects/yudao-ui-admin/dist;
+		root /home/xinghan-cloud/xinghan-admin/dist-prod;
+		index index.html index.html;
+		try_files $uri $uri/ /index.html;
+	    }	
+
+	    location /admin-api/ {
+		#proxy_pass http://localhost:48080/admin-api/;
+		proxy_pass http://192.168.0.10:48080/admin-api/;    
+		proxy_set_header Host $http_host;
+		proxy_set_header X_Real_IP $remote_addr;
+		proxy_set_header REMOTE-HOST $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	    }		    
+
+	    location /app-api/ {
+		#proxy_pass http://localhost:48080/app-api/;
+		proxy_pass http://192.168.0.10:48080/app-api/;
+	        proxy_set_header Host $http_host;			               
+	       	proxy_set_header X_Real_IP $remote_addr;				                
+		proxy_set_header REMOTE-HOST $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+	    }
+	
+	}
+
+	server {
+	    listen 8081;
+            server_name 192.168.0.10;
+
+	    location /istorage/ {
+	        alias /mnt/sda/xinghan-cloud/fileStorage/;
+		try_files $uri $uri/ =404;
+
+		add_header Access-Control-Allow-Origin "*" always;
+                add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
+                add_header Access-Control-Allow-Headers "*" always;
+                if ($request_method = "OPTIONS") {
+                    return 204;
+                }
+	    }  
+	}
+
+	# MES
+	server {
+	    listen 8083;
+    	    server_name 192.168.0.10;
+            
+	    location / {
+		root /home/mes/dist;
+		index index.html index.html;
+		try_files $uri $uri/ /index.html;
+	    }	
+
+	    location /mes/ {
+		proxy_pass http://192.168.16.10:8083/mes/; 
+		#proxy_pass http://192.168.16.10:8083/$request_uri;
+		proxy_set_header Host $http_host;
+		proxy_set_header X_Real_IP $remote_addr;
+		proxy_set_header REMOTE-HOST $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	    }		    
+	}
+        
+	# MBTI -- un use	
+        server{
+	    listen 8096;
+	    server_name 192.168.0.10;
+
+	    add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate";
+	    add_header Pragma "no-cache";
+	    add_header Expires "0";
+
+	    location /mbti-test {
+		# root /home/mbti-test;
+		alias /home/mbti-test;    
+		index index.html index.html;
+		try_files $uri $uri/ /index.html;
+	    }
+
+	    location /backend-service/{
+	        proxy_pass http://192.168.0.10:48080/;
+		proxy_set_header Host $http_host;
+		proxy_set_header X_Real_IP $remote_addr;
+		proxy_set_header REMOTE-HOST $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	    }
+	}
+
+	# salary view
+	server {
+	    listen 8097;
+	    server_name 192.168.0.10;
+            
+	    add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate";
+	    add_header Pragma "no-cache";
+	    add_header Expires "0";
+
+	    location /mbti-test {
+	        alias /home/salary-view;
+		index index.html index.html;
+		try_files $uri $uri/ /index.html;
+	    }
+
+	    location /backend-service/{
+	        proxy_pass http://192.168.0.10:48080/;
+		proxy_set_header Host $http_host;
+		proxy_set_header X_Real_IP $remote_addr;
+		proxy_set_header REMOTE-HOST $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	    }
+	}
+
+	server {
+	    listen 8098;
+	    server_name 192.168.0.10;
+
+	    location / {
+	        root /home/work-hours-stat/frontend/dist;
+		index index.html index.html;
+		try_files $uri $uri/ /index.html;
+	    }
+
+	    location /api/ {
+                proxy_pass http://192.168.0.10:18080/;
+		proxy_set_header Host $http_host;
+		proxy_set_header X_Real_IP $remote_addr;
+		proxy_set_header REMOTE-HOST $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	    }
+
+	}
+
+	server {
+	  listen 8099;
+	  server_name 192.168.0.10;
+
+	  location / {
+	      root /home/bi-project/frontend/dist;
+	      index index.html index.html;
+	      try_files $uri $uri/ /index.html;
+	  }
+
+	  location /api/ {
+	      proxy_pass http://192.168.0.10:18082/;
+	      proxy_set_header Host $http_host;
+	      proxy_set_header X_Real_IP $remote_addr;
+	      proxy_set_header REMOTE-HOST $remote_addr;
+	      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	  }
+	}
+
+	server {
+	  listen 8100;
+	  server_name 192.168.0.10;
+
+	  location = /project-schedule-mgr {
+	      return 301 /project-schedule-mgr/;
+	  }
+
+	  location /project-schedule-mgr/ {
+	      alias /home/project-schedule-mgr/frontend/dist/;
+	      index index.html index.html;
+	      try_files $uri $uri/ /project-schedule-mgr/index.html;
+	  }
+
+	  location /api/ {
+	      proxy_pass http://192.168.0.10:18083/;
+	      proxy_set_header Host $http_host;
+	      proxy_set_header X_Real_IP $remote_addr;
+	      proxy_set_header REMOTE-HOST $remote_addr;
+	      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	  }
+	}
+
+	include /etc/nginx/conf.d/*.conf;
+	include /etc/nginx/sites-enabled/*;
+}
+
+
+#mail {
+#	# See sample authentication script at:
+#	# http://wiki.nginx.org/ImapAuthenticateWithApachePhpScript
+#
+#	# auth_http localhost/auth.php;
+#	# pop3_capabilities "TOP" "USER";
+#	# imap_capabilities "IMAP4rev1" "UIDPLUS";
+#
+#	server {
+#		listen     localhost:110;
+#		protocol   pop3;
+#		proxy      on;
+#	}
+#
+#	server {
+#		listen     localhost:143;
+#		protocol   imap;
+#		proxy      on;
+#	}
+#}
