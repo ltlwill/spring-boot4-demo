@@ -37,7 +37,7 @@ import {
   saveBlob,
 } from '@/utils/audit-log'
 
-const { store, ensureAccess } = usePageAccess('login-log:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('login-log:list')
 const pageIcon = useMenuIcon()
 const loading = ref(false)
 const exporting = ref(false)
@@ -315,7 +315,7 @@ async function cleanLogs(all: boolean): Promise<void> {
   if (cleaning.value) return
   cleaning.value = true
   try {
-    if (!await ensureAccess('login-log:clean')) return
+    if (!await ensureMutationAccess('login-log:clean')) return
     const count = await cleanLoginLogsApi(all ? {} : appliedQuery.value)
     toast.success(t(all ? 'loginLogPage.cleanAllSuccess' : 'loginLogPage.cleanFilteredSuccess', { count }))
     closeDetail()
@@ -332,7 +332,7 @@ async function removeLog(row: SysLoginLog): Promise<void> {
   if (deletingId.value !== null) return
   deletingId.value = row.id
   try {
-    if (!await ensureAccess('login-log:delete')) return
+    if (!await ensureMutationAccess('login-log:delete')) return
     await deleteLoginLogApi(row.id)
     toast.success(t('loginLogPage.deleteSuccess'))
     if (detail.value?.id === row.id) closeDetail()

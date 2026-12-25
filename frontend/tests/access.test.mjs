@@ -4,12 +4,23 @@ import { registerHooks } from 'node:module'
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, ref, shallowRef } from 'vue'
 const access = await import('../src/utils/access.ts')
+const recovery = await import('../src/utils/auth-recovery.ts')
+const toastCalls = []
+globalThis.accessToasts = toastCalls
 
 // Replace external network/navigation boundaries; keep authorization and lifecycle real.
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === 'vue-router') return {
       url: `data:text/javascript,${encodeURIComponent('export const useRouter = () => globalThis.accessRouter;')}`,
+      shortCircuit: true,
+    }
+    if (specifier === 'vue-sonner') return {
+      url: `data:text/javascript,${encodeURIComponent('export const toast = { info: message => globalThis.accessToasts.push(message), error: message => globalThis.accessToasts.push(message) };')}`,
+      shortCircuit: true,
+    }
+    if (specifier === '@/i18n') return {
+      url: `data:text/javascript,${encodeURIComponent('export const t = key => key;')}`,
       shortCircuit: true,
     }
     if (specifier === '@/api/auth') return {
@@ -81,6 +92,63 @@ for (const response of ['granted', 'missing page', 'missing operation', 'failed'
     assert.deepEqual(redirects, response === 'granted' ? [] : ['/403'])
   })
 }
+
+test('cancelling re-login keeps the current page instead of redirecting to 403', async t => {
+  const { store, ensureAccess, redirects } = pageAccess(t)
+  store.permissions = ['role:list', 'role:grant']
+  store.infoLoaded = true
+  globalThis.readUserInfo = async () => { throw new recovery.AuthRecoveryCancelledError('expired') }
+  assert.equal(await ensureAccess('role:grant'), false)
+  assert.deepEqual(redirects, [])
+})
+
+test('a completed re-login lets read-only access continue', async t => {
+  const { store, ensureAccess, redirects } = pageAccess(t)
+  let resolve
+  globalThis.readUserInfo = () => new Promise(done => { resolve = done })
+  const pending = ensureAccess('role:grant')
+  const recoveryPromise = recovery.requestAuthRecovery()
+  recovery.completeAuthRecovery()
+  await recoveryPromise
+  resolve(info(['role:list', 'role:grant']))
+  assert.equal(await pending, true)
+  assert.deepEqual(redirects, [])
+})
+
+test('a re-login completed during the permission check blocks a pending write', async t => {
+  const { store, ensureMutationAccess, redirects } = pageAccess(t)
+  toastCalls.length = 0
+  let resolve
+  globalThis.readUserInfo = () => new Promise(done => { resolve = done })
+  const pending = ensureMutationAccess('role:grant')
+  const recoveryPromise = recovery.requestAuthRecovery()
+  recovery.completeAuthRecovery()
+  await recoveryPromise
+  resolve(info(['role:list', 'role:grant']))
+  assert.equal(await pending, false)
+  assert.deepEqual(redirects, [])
+  assert.deepEqual(toastCalls, ['relogin.actionSkipped'])
+})
+
+test('write access proceeds when no re-login happened during the check', async t => {
+  const { store, ensureMutationAccess, redirects } = pageAccess(t)
+  toastCalls.length = 0
+  globalThis.readUserInfo = async () => info(['role:list', 'role:grant'])
+  assert.equal(await ensureMutationAccess('role:grant'), true)
+  assert.deepEqual(redirects, [])
+  assert.deepEqual(toastCalls, [])
+})
+
+test('cancelling re-login still hides write access without redirecting', async t => {
+  const { store, ensureMutationAccess, redirects } = pageAccess(t)
+  toastCalls.length = 0
+  store.permissions = ['role:list', 'role:grant']
+  store.infoLoaded = true
+  globalThis.readUserInfo = async () => { throw new recovery.AuthRecoveryCancelledError('expired') }
+  assert.equal(await ensureMutationAccess('role:grant'), false)
+  assert.deepEqual(redirects, [])
+  assert.deepEqual(toastCalls, [])
+})
 
 test('store records loaded empty grants and clears them on a new login', async () => {
   const store = newStore()

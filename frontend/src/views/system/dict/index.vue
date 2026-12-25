@@ -69,7 +69,7 @@ import {
 } from '@/utils/dict'
 import type { DictItemForm, DictTypeForm } from '@/utils/dict'
 
-const { store, ensureAccess } = usePageAccess('dict:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('dict:list')
 const pageIcon = useMenuIcon()
 const dictStore = useDictStore()
 const loading = ref(false)
@@ -451,7 +451,7 @@ async function saveType(): Promise<void> {
   if (Object.keys(validateDictTypeDraft(draft)).length) return
   submitting.value = true
   try {
-    if (!await ensureAccess(editPermission.value)) return
+    if (!await ensureMutationAccess(editPermission.value)) return
     if (editing.value) {
       await updateDictTypeApi(dictTypePayload(draft, editing.value))
       await reloadOptions(editing.value.dictCode)
@@ -474,7 +474,7 @@ async function removeType(row: SysDictType): Promise<void> {
   if (deletingId.value !== null) return
   deletingId.value = row.id
   try {
-    if (!await ensureAccess('dict:delete')) return
+    if (!await ensureMutationAccess('dict:delete')) return
     await deleteDictTypeApi(row.id)
     await reloadOptions(row.dictCode)
     toast.success(t('dict.deleteSuccess'))
@@ -551,7 +551,7 @@ async function saveItem(): Promise<void> {
   if (Object.keys(validateDictItemDraft(itemDraft)).length) return
   itemSubmitting.value = true
   try {
-    if (!await ensureAccess('dict:update')) return
+    if (!await ensureMutationAccess('dict:update')) return
     if (editingItem.value) {
       await updateDictItemApi(type.id, dictItemPayload(itemDraft, editingItem.value))
       toast.success(t('dict.itemUpdateSuccess'))
@@ -574,7 +574,7 @@ async function removeItem(row: SysDictItem): Promise<void> {
   if (!type || deletingItemId.value !== null) return
   deletingItemId.value = row.id
   try {
-    if (!await ensureAccess('dict:update')) return
+    if (!await ensureMutationAccess('dict:update')) return
     await deleteDictItemApi(type.id, row.id)
     await reloadOptions(type.dictCode)
     toast.success(t('dict.itemDeleteSuccess'))

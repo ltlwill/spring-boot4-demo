@@ -15,7 +15,7 @@ import type { MessageKey } from '@/i18n'
 
 const props = defineProps<{ user: SysUser | null }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
-const { store, ensureAccess } = usePageAccess('user:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('user:list')
 const loading = ref(false)
 const saving = ref(false)
 const ready = ref(false)
@@ -74,7 +74,7 @@ async function save(): Promise<void> {
   if (id === undefined || version.value === null || !ready.value || saving.value) return
   saving.value = true
   try {
-    if (!await ensureAccess('user:assign-role')) return
+    if (!await ensureMutationAccess('user:assign-role')) return
     const error = roleSelectionError(selected.value, original.value, options.value, id, store.roles)
     if (error) {
       toast.error(t(error))

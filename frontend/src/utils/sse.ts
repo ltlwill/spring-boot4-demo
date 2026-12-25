@@ -1,4 +1,10 @@
-import { clearToken, getTokenName, getTokenValue } from '@/utils/auth'
+import { clearToken, getTokenName, getTokenValue, hasToken } from '@/utils/auth'
+import {
+  AuthRecoveryCancelledError,
+  canPromptRelogin,
+  isAppReady,
+  requestAuthRecovery,
+} from '@/utils/auth-recovery'
 import { t } from '@/i18n'
 import { SseParser } from './sse-parser'
 import type { SseEvent } from './sse-parser'
@@ -45,8 +51,23 @@ export async function postSse(url: string, body: unknown, options: PostSseOption
   if (!response.ok || !contentType.includes('text/event-stream')) {
     const payload = await readErrorPayload(response)
     if (payload?.code === 401) {
+      const message = payload.message || t('error.unauthorized')
+      const recoverable = typeof window !== 'undefined' && canPromptRelogin({
+        appReady: isAppReady(),
+        onLoginPage: window.location.pathname === '/login',
+        hasToken: hasToken(),
+      })
+      if (recoverable) {
+        try {
+          await requestAuthRecovery()
+        } catch (error) {
+          throw new Error(error instanceof AuthRecoveryCancelledError ? message : t('error.requestFailed'))
+        }
+        // 流式请求不会重放，避免重复发送上一条消息
+        throw new Error(t('relogin.actionSkipped'))
+      }
       clearToken()
-      if (window.location.pathname !== '/login') {
+      if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
         window.location.assign('/login')
       }
     }

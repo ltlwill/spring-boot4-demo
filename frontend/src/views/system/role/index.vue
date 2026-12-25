@@ -43,7 +43,7 @@ import { readExportError, saveBlob } from '@/utils/audit-log'
 import ExcelImportDialog from '@/components/ExcelImportDialog.vue'
 import RolePermissionsDialog from './RolePermissionsDialog.vue'
 
-const { store, ensureAccess } = usePageAccess('role:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('role:list')
 const pageIcon = useMenuIcon()
 const loading = ref(false)
 const exporting = ref(false)
@@ -308,7 +308,7 @@ async function saveRole(): Promise<void> {
   if (editing.value && !canManageRole(editing.value)) return
   submitting.value = true
   try {
-    if (!await ensureAccess(editPermission.value)) return
+    if (!await ensureMutationAccess(editPermission.value)) return
     if (editing.value) {
       await updateRoleApi(rolePayload(draft, editing.value))
       toast.success(t('role.updateSuccess'))
@@ -333,7 +333,7 @@ async function deleteRole(row: SysRole): Promise<void> {
       title: t('role.delete'),
       confirmText: t('common.delete'),
     })
-    if (!ok || !await ensureAccess('role:delete')) return
+    if (!ok || !await ensureMutationAccess('role:delete')) return
     await deleteRoleApi(row.id)
     toast.success(t('role.deleteSuccess'))
     if (tableData.value.length === 1 && pageQuery.current > 1) pageQuery.current--

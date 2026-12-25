@@ -42,7 +42,7 @@ const props = defineProps<{
   tree: SysMenu[]
 }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
-const { ensureAccess } = usePageAccess('menu:list')
+const { ensureMutationAccess } = usePageAccess('menu:list')
 
 const draft = reactive<MenuDraft>(newMenuDraft())
 const attempted = ref(false)
@@ -141,7 +141,7 @@ async function save(): Promise<void> {
   if (Object.keys(errors.value).length) return
   submitting.value = true
   try {
-    if (!await ensureAccess(menu ? 'menu:update' : 'menu:add')) return
+    if (!await ensureMutationAccess(menu ? 'menu:update' : 'menu:add')) return
     if (menu) {
       const payload = menuPayload(draft, menu)
       await updateMenuApi({ ...payload, id: menu.id })

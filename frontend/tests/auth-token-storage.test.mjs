@@ -21,6 +21,7 @@ const {
   setToken,
   clearToken,
   hasToken,
+  isTokenPersistent,
   getAutoLoginPreference,
   setAutoLoginPreference,
 } = await import('../src/utils/auth.ts')
@@ -49,6 +50,16 @@ test('keeps the token in sessionStorage when automatic login is off', () => {
   assert.equal(session.get('adm:token-name'), 'satoken')
   assert.equal(getTokenValue(), 'session-token')
   assert.equal(getTokenName(), 'satoken')
+})
+
+test('detects whether the current token storage is persistent', () => {
+  reset()
+  assert.equal(isTokenPersistent(), false)
+  setToken('satoken', 'auto-token', true)
+  assert.equal(isTokenPersistent(), true)
+  reset()
+  setToken('satoken', 'session-token', false)
+  assert.equal(isTokenPersistent(), false)
 })
 
 test('clears tokens from both storages', () => {

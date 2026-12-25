@@ -6,6 +6,7 @@ import { syncMenuRoutes } from './menu-routes'
 import { useUserStore } from '@/stores/user'
 import { hasToken } from '@/utils/auth'
 import { refreshAccess, resolveAccessRedirect } from '@/utils/access'
+import { isAuthFlowAbort, markAppReady } from '@/utils/auth-recovery'
 import { STORAGE_KEYS } from '@/utils/storage'
 
 NProgress.configure({ showSpinner: false })
@@ -59,7 +60,9 @@ router.beforeEach(async (to) => {
   const userStore = useUserStore()
   try {
     await refreshAccess(userStore)
-  } catch {
+  } catch (error) {
+    // 取消重新登录或即将跳转登录页时中止本次导航，保留当前页面及未提交内容
+    if (isAuthFlowAbort(error)) return false
     if (!hasToken()) {
       userStore.reset()
       return { path: '/login', query: { redirect: to.fullPath } }
@@ -91,6 +94,7 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach(() => {
+  markAppReady()
   NProgress.done()
 })
 

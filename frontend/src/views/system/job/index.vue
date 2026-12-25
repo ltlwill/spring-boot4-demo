@@ -55,7 +55,7 @@ import {
 } from '@/utils/job'
 import type { JobForm } from '@/utils/job'
 
-const { store, ensureAccess } = usePageAccess('job:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('job:list')
 const pageIcon = useMenuIcon()
 const loading = ref(false)
 const tableData = ref<SysJob[]>([])
@@ -432,7 +432,7 @@ async function saveJob(): Promise<void> {
   if (Object.keys(validateJobDraft(draft)).length) return
   submitting.value = true
   try {
-    if (!await ensureAccess(editPermission.value)) return
+    if (!await ensureMutationAccess(editPermission.value)) return
     if (editing.value) {
       await updateJobApi(jobUpdatePayload(draft, editing.value.id))
       toast.success(t('job.updateSuccess'))
@@ -453,7 +453,7 @@ async function toggleStatus(row: SysJob, enabled: boolean): Promise<void> {
   if (togglingId.value !== null) return
   togglingId.value = row.id
   try {
-    if (!await ensureAccess('job:update')) return
+    if (!await ensureMutationAccess('job:update')) return
     await updateJobStatusApi(row.id, enabled ? 1 : 0)
     row.status = enabled ? 1 : 0
     toast.success(t(enabled ? 'job.enableSuccess' : 'job.disableSuccess'))
@@ -469,7 +469,7 @@ async function runOnce(row: SysJob): Promise<void> {
   if (runningId.value !== null) return
   runningId.value = row.id
   try {
-    if (!await ensureAccess('job:run')) return
+    if (!await ensureMutationAccess('job:run')) return
     await runJobApi(row.id)
     toast.success(t('job.runTriggered'))
   } catch {
@@ -483,7 +483,7 @@ async function removeJob(row: SysJob): Promise<void> {
   if (deletingId.value !== null) return
   deletingId.value = row.id
   try {
-    if (!await ensureAccess('job:delete')) return
+    if (!await ensureMutationAccess('job:delete')) return
     await deleteJobApi(row.id)
     toast.success(t('job.deleteSuccess'))
     if (drawerJob.value?.id === row.id) closeHistory()

@@ -4,13 +4,18 @@ import { registerHooks } from 'node:module'
 import { createPinia, setActivePinia } from 'pinia'
 
 const authMock = `
-export const getUserInfoApi = () => Promise.resolve(globalThis.authPayload)
-export const loginApi = () => Promise.resolve({})
+export const getUserInfoApi = () => globalThis.authError
+  ? Promise.reject(globalThis.authError)
+  : Promise.resolve(globalThis.authPayload)
+export const loginApi = (params, config) => {
+  globalThis.loginCalls.push({ params, config })
+  return Promise.resolve({ tokenName: 'satoken', tokenValue: 'renewed-token', loginId: 1 })
+}
 export const logoutApi = () => Promise.resolve()
 `
 const tokenMock = `
 export const getTokenValue = () => ''
-export const setToken = () => {}
+export const setToken = (...args) => { globalThis.setTokenCalls.push(args) }
 export const clearToken = () => {}
 `
 const dictApiMock = `
@@ -34,8 +39,12 @@ registerHooks({
 })
 
 globalThis.authPayload = {}
+globalThis.authError = null
+globalThis.loginCalls = []
+globalThis.setTokenCalls = []
 
 const { useUserStore } = await import('../src/stores/user.ts')
+const { AuthRecoveryCancelledError } = await import('../src/utils/auth-recovery.ts')
 
 function payload(menuName = '系统管理') {
   return {
@@ -68,4 +77,42 @@ test('identical menu payload keeps the same menus reference', async () => {
   await store.fetchInfo()
   assert.notEqual(store.menus, first, 'changed payload replaces menus')
   assert.equal(store.menus[0].menuName, '系统设置')
+})
+
+test('relogin refreshes the token without clearing cached menus or dictionaries', async () => {
+  const store = newStore()
+  globalThis.authPayload = payload()
+  await store.fetchInfo()
+  const menus = store.menus
+  globalThis.loginCalls.length = 0
+  globalThis.setTokenCalls.length = 0
+  await store.relogin({ username: 'admin', password: 'secret', rememberMe: true })
+  assert.equal(globalThis.loginCalls.length, 1)
+  assert.deepEqual(globalThis.loginCalls[0], {
+    params: { username: 'admin', password: 'secret', rememberMe: true },
+    config: { silentError: true, skipAuthRecovery: true },
+  })
+  assert.deepEqual(globalThis.setTokenCalls, [['satoken', 'renewed-token', true]])
+  assert.equal(store.tokenValue, 'renewed-token')
+  assert.equal(store.loginId, 1)
+  assert.equal(store.menus, menus)
+  assert.equal(store.infoLoaded, true)
+  assert.equal(store.username, 'admin')
+})
+
+test('cancelling re-login preserves cached authorization on the current page', async () => {
+  const store = newStore()
+  globalThis.authPayload = payload()
+  await store.fetchInfo()
+  const menus = store.menus
+  globalThis.authError = new AuthRecoveryCancelledError('expired')
+  try {
+    await assert.rejects(store.fetchInfo(), /expired/)
+    assert.equal(store.infoLoaded, true)
+    assert.equal(store.menus, menus)
+    assert.deepEqual(store.permissions, ['menu:view'])
+    assert.equal(store.username, 'admin')
+  } finally {
+    globalThis.authError = null
+  }
 })

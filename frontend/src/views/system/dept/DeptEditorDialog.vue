@@ -33,7 +33,7 @@ const props = defineProps<{
   tree: SysDept[]
 }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
-const { ensureAccess } = usePageAccess('dept:list')
+const { ensureMutationAccess } = usePageAccess('dept:list')
 
 const draft = reactive<DeptDraft>(newDeptDraft())
 const attempted = ref(false)
@@ -89,7 +89,7 @@ async function save(): Promise<void> {
   submitting.value = true
   try {
     const dept = original.value
-    if (!await ensureAccess(dept ? 'dept:update' : 'dept:add')) return
+    if (!await ensureMutationAccess(dept ? 'dept:update' : 'dept:add')) return
     if (dept) {
       await updateDeptApi(deptPayload(draft, dept))
       toast.success(t('dept.updateSuccess'))

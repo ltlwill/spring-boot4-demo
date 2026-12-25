@@ -13,7 +13,7 @@ import { buildDeptTree, canDeleteDept } from '@/utils/dept-management'
 import { t } from '@/i18n'
 import DeptEditorDialog from './DeptEditorDialog.vue'
 
-const { store, ensureAccess } = usePageAccess('dept:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('dept:list')
 const pageIcon = useMenuIcon()
 const loading = ref(false)
 const deletingId = ref<number | null>(null)
@@ -162,7 +162,7 @@ async function deleteDept(row: SysDept): Promise<void> {
       title: t('dept.delete'),
       confirmText: t('common.delete'),
     })
-    if (!ok || !await ensureAccess('dept:delete')) return
+    if (!ok || !await ensureMutationAccess('dept:delete')) return
     await deleteDeptApi(row.id)
     toast.success(t('dept.deleteSuccess'))
     if (await ensureAccess()) await loadData(false)

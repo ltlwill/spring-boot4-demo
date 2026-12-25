@@ -38,7 +38,7 @@ import {
   saveBlob,
 } from '@/utils/audit-log'
 
-const { store, ensureAccess } = usePageAccess('oper-log:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('oper-log:list')
 const pageIcon = useMenuIcon()
 const loading = ref(false)
 const exporting = ref(false)
@@ -327,7 +327,7 @@ async function cleanLogs(all: boolean): Promise<void> {
   if (cleaning.value) return
   cleaning.value = true
   try {
-    if (!await ensureAccess('oper-log:clean')) return
+    if (!await ensureMutationAccess('oper-log:clean')) return
     const count = await cleanOperLogsApi(all ? {} : appliedQuery.value)
     toast.success(t(all ? 'operLogPage.cleanAllSuccess' : 'operLogPage.cleanFilteredSuccess', { count }))
     closeDetail()
@@ -344,7 +344,7 @@ async function removeLog(row: SysOperLog): Promise<void> {
   if (deletingId.value !== null) return
   deletingId.value = row.id
   try {
-    if (!await ensureAccess('oper-log:delete')) return
+    if (!await ensureMutationAccess('oper-log:delete')) return
     await deleteOperLogApi(row.id)
     toast.success(t('operLogPage.deleteSuccess'))
     if (detail.value?.id === row.id) closeDetail()

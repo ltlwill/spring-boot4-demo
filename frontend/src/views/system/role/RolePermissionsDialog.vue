@@ -25,7 +25,7 @@ import { t } from '@/i18n'
 
 const props = defineProps<{ role: SysRole | null }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
-const { store, ensureAccess } = usePageAccess('role:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('role:list')
 const loading = ref(false)
 const saving = ref(false)
 const ready = ref(false)
@@ -193,7 +193,7 @@ async function save(): Promise<void> {
   if (!role || !canManageRole(role) || !ready.value || version.value === null || saving.value) return
   saving.value = true
   try {
-    if (!await ensureAccess('role:grant')) return
+    if (!await ensureMutationAccess('role:grant')) return
     if (!canGrantOriginal.value || !canGrantMenuSelection(tree.value, selected.value, store.roles, store.permissions)) {
       toast.error(t('role.grantDenied'))
       return

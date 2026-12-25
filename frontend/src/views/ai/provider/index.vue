@@ -80,7 +80,7 @@ const CODE_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/
 const URL_PATTERN = /^https?:\/\/\S+$/
 const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/
 
-const { store, ensureAccess } = usePageAccess('ai:provider:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('ai:provider:list')
 const pageIcon = useMenuIcon()
 
 const loading = ref(false)
@@ -476,7 +476,7 @@ async function saveProvider(): Promise<void> {
   if (Object.keys(validateProvider(draft)).length) return
   submitting.value = true
   try {
-    if (!await ensureAccess(editPermission.value)) return
+    if (!await ensureMutationAccess(editPermission.value)) return
     const payload = {
       providerCode: draft.providerCode.trim(),
       providerName: draft.providerName.trim(),
@@ -508,7 +508,7 @@ async function removeProvider(row: AiProvider): Promise<void> {
   if (deletingId.value !== null) return
   deletingId.value = row.id
   try {
-    if (!await ensureAccess('ai:provider:delete')) return
+    if (!await ensureMutationAccess('ai:provider:delete')) return
     await deleteAiProviderApi(row.id)
     toast.success(t('aiProvider.deleteSuccess'))
     if (drawerProvider.value?.id === row.id) drawerProvider.value = null
@@ -524,7 +524,7 @@ async function testConnection(row: AiProvider): Promise<void> {
   if (testingId.value !== null) return
   testingId.value = row.id
   try {
-    if (!await ensureAccess('ai:provider:test')) return
+    if (!await ensureMutationAccess('ai:provider:test')) return
     const result = await testAiProviderApi(row.id)
     if (result.ok) {
       toast.success(t('aiProvider.testOk', { ms: result.latencyMs }))
@@ -591,7 +591,7 @@ async function saveModel(): Promise<void> {
   if (Object.keys(validateModel(modelDraft)).length) return
   modelSubmitting.value = true
   try {
-    if (!await ensureAccess('ai:provider:update')) return
+    if (!await ensureMutationAccess('ai:provider:update')) return
     const payload = {
       modelCode: modelDraft.modelCode.trim(),
       displayName: modelDraft.displayName.trim(),
@@ -619,7 +619,7 @@ async function removeModel(row: AiModel): Promise<void> {
   if (!provider || deletingModelId.value !== null) return
   deletingModelId.value = row.id
   try {
-    if (!await ensureAccess('ai:provider:update')) return
+    if (!await ensureMutationAccess('ai:provider:update')) return
     await deleteAiModelApi(provider.id, row.id)
     toast.success(t('aiProvider.modelDeleteSuccess'))
     if (await ensureAccess()) await loadModels(false)

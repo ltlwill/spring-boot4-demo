@@ -5,6 +5,7 @@ import { NConfigProvider, darkTheme, dateZhCN, zhCN, dateEnUS, enUS } from 'naiv
 import { i18n, pageTitle } from '@/i18n'
 import { Toaster } from 'vue-sonner'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import ReloginDialog from '@/components/ReloginDialog.vue'
 import { buildNaiveThemeOverrides } from '@/theme/naive'
 import { useAppStore } from '@/stores/app'
 
@@ -39,5 +40,6 @@ watchEffect(() => {
       :duration="2500"
     />
     <ConfirmDialog />
+    <ReloginDialog />
   </NConfigProvider>
 </template>

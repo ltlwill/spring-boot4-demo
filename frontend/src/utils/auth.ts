@@ -38,6 +38,10 @@ export function hasToken(): boolean {
   return getTokenValue() !== ''
 }
 
+export function isTokenPersistent(): boolean {
+  return tokenStorage() === localStorage
+}
+
 export function getLastUsername(): string {
   return localStorage.getItem(STORAGE_KEYS.lastUsername) || ''
 }

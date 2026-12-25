@@ -4,6 +4,7 @@ import { getUserInfoApi, loginApi, logoutApi } from '@/api/auth'
 import type { LoginParams, LoginResult } from '@/api/auth'
 import type { SysMenu } from '@/api/menu'
 import { clearToken, getTokenValue, setToken } from '@/utils/auth'
+import { isAuthRecoveryCancelled } from '@/utils/auth-recovery'
 import { useDictStore } from '@/stores/dict'
 
 export const useUserStore = defineStore('user', () => {
@@ -51,6 +52,14 @@ export const useUserStore = defineStore('user', () => {
     applyLogin(res, params.rememberMe)
   }
 
+  /** 会话过期后的轻量重新登录：只刷新令牌，保留已加载的菜单、权限和字典缓存 */
+  async function relogin(params: LoginParams): Promise<void> {
+    const res = await loginApi(params, { silentError: true, skipAuthRecovery: true })
+    setToken(res.tokenName, res.tokenValue, params.rememberMe)
+    tokenValue.value = res.tokenValue
+    loginId.value = res.loginId
+  }
+
   async function fetchInfo(): Promise<void> {
     if (infoRequest) return infoRequest
     const version = sessionVersion
@@ -72,7 +81,7 @@ export const useUserStore = defineStore('user', () => {
         if (JSON.stringify(nextMenus) !== JSON.stringify(menus.value)) menus.value = nextMenus
         infoLoaded.value = true
       } catch (error) {
-        if (version === sessionVersion) {
+        if (version === sessionVersion && !isAuthRecoveryCancelled(error)) {
           infoLoaded.value = false
           roles.value = []
           permissions.value = []
@@ -121,6 +130,7 @@ export const useUserStore = defineStore('user', () => {
     infoLoaded,
     applyLogin,
     login,
+    relogin,
     fetchInfo,
     logout,
     reset,

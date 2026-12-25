@@ -19,7 +19,7 @@ import {
 } from '@/utils/sys-config'
 import type { SysConfigInputKey, SysConfigSwitchItem } from '@/utils/sys-config'
 
-const { ensureAccess } = usePageAccess(SYS_CONFIG_PERMISSION_LIST)
+const { ensureAccess, ensureMutationAccess } = usePageAccess(SYS_CONFIG_PERMISSION_LIST)
 const pageIcon = useMenuIcon()
 const loading = ref(false)
 const loaded = ref(false)
@@ -78,7 +78,7 @@ async function toggle(item: SysConfigSwitchItem & { enabled: boolean; missing: b
   if (savingKey.value !== null || loading.value || !loaded.value || item.missing) return
   savingKey.value = item.key
   try {
-    if (!await ensureAccess(SYS_CONFIG_PERMISSION_EDIT)) return
+    if (!await ensureMutationAccess(SYS_CONFIG_PERMISSION_EDIT)) return
     const updated = await updateConfigApi(item.key, next ? 'true' : 'false')
     configs.value = configs.value.map(config =>
       config.configKey === updated.configKey ? updated : config)
@@ -132,7 +132,7 @@ async function saveInput(item: {
   if (!normalized.ok) return
   savingKey.value = item.key
   try {
-    if (!await ensureAccess(SYS_CONFIG_PERMISSION_EDIT)) return
+    if (!await ensureMutationAccess(SYS_CONFIG_PERMISSION_EDIT)) return
     const updated = await updateConfigApi(item.key, normalized.value)
     configs.value = configs.value.map(config =>
       config.configKey === updated.configKey ? updated : config)

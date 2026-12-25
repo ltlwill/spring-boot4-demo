@@ -26,7 +26,7 @@ import { AUDIT_TIME_FORMAT } from '@/utils/audit-log'
 
 type OnlineFilterQuery = { username?: string; ip?: string }
 
-const { store, ensureAccess } = usePageAccess('online:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('online:list')
 const pageIcon = useMenuIcon()
 const loading = ref(false)
 const kickingKey = ref<string | null>(null)
@@ -295,7 +295,7 @@ async function kickoutSession(row: OnlineSession): Promise<void> {
   if (kickingKey.value !== null || loading.value) return
   kickingKey.value = `session:${row.sessionId}`
   try {
-    if (!await ensureAccess('online:kickout')) return
+    if (!await ensureMutationAccess('online:kickout')) return
     await kickoutSessionApi(row.sessionId)
     toast.success(t('onlinePage.kickoutSuccess'))
     if (await ensureAccess()) await loadData(false)
@@ -310,7 +310,7 @@ async function kickoutUser(userId: number): Promise<void> {
   if (kickingKey.value !== null || loading.value) return
   kickingKey.value = `user:${userId}`
   try {
-    if (!await ensureAccess('online:kickout')) return
+    if (!await ensureMutationAccess('online:kickout')) return
     const count = await kickoutUserSessionsApi(userId)
     toast.success(t('onlinePage.kickoutUserSuccess', { count }))
     if (await ensureAccess()) await loadData(false)

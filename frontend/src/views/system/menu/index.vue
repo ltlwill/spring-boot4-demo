@@ -24,7 +24,7 @@ import { menuIconMap } from '@/utils/menu-icons'
 import { t } from '@/i18n'
 import MenuItemDialog from './MenuItemDialog.vue'
 
-const { store, ensureAccess } = usePageAccess('menu:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('menu:list')
 const pageIcon = useMenuIcon()
 const loading = ref(false)
 const deletingId = ref<number | null>(null)
@@ -262,7 +262,7 @@ async function deleteMenu(row: SysMenu): Promise<void> {
       title: t('menuPage.delete'),
       confirmText: t('common.delete'),
     })
-    if (!ok || !await ensureAccess('menu:delete')) return
+    if (!ok || !await ensureMutationAccess('menu:delete')) return
     await deleteMenuApi(row.id)
     toast.success(t('menuPage.deleteSuccess'))
     if (await ensureAccess()) await loadData(false)

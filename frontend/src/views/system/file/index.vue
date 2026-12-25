@@ -56,7 +56,7 @@ import type { FileKind } from '@/utils/file'
 import FileUploadDialog from './components/FileUploadDialog.vue'
 import FilePreviewDialog from './components/FilePreviewDialog.vue'
 
-const { store, ensureAccess } = usePageAccess('file:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('file:list')
 const pageIcon = useMenuIcon()
 const loading = ref(false)
 const deletingId = ref<number | null>(null)
@@ -374,7 +374,7 @@ async function saveRename(): Promise<void> {
   if (renameProblem.value) return
   renaming.value = true
   try {
-    if (!await ensureAccess('file:update')) return
+    if (!await ensureMutationAccess('file:update')) return
     await renameFileApi(target.id, composeFileName(renameBase.value, target.ext))
     renameVisible.value = false
     toast.success(t('filePage.renameSuccess'))
@@ -395,7 +395,7 @@ async function removeSelected(): Promise<void> {
   const ids = [...selectedIds.value]
   batchDeleting.value = true
   try {
-    if (!await ensureAccess('file:delete')) return
+    if (!await ensureMutationAccess('file:delete')) return
     const removed = await batchDeleteFilesApi(ids)
     toast.success(t('filePage.batchDeleteSuccess', { count: removed }))
     selectedIds.value = []
@@ -412,7 +412,7 @@ async function removeFile(row: SysFile): Promise<void> {
   if (deletingId.value !== null) return
   deletingId.value = row.id
   try {
-    if (!await ensureAccess('file:delete')) return
+    if (!await ensureMutationAccess('file:delete')) return
     await deleteFileApi(row.id)
     toast.success(t('filePage.deleteSuccess'))
     if (tableData.value.length === 1 && pageQuery.current > 1) pageQuery.current--

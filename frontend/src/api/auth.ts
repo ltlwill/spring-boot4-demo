@@ -1,3 +1,4 @@
+import type { AxiosRequestConfig } from 'axios'
 import { http } from '@/utils/request'
 import type { SysMenu } from './menu'
 
@@ -47,16 +48,16 @@ export interface WeComQrConfig {
   state: string
 }
 
-export function loginApi(data: LoginParams): Promise<LoginResult> {
-  return http.post<LoginResult>('/auth/login', data)
+export function loginApi(data: LoginParams, config?: AxiosRequestConfig): Promise<LoginResult> {
+  return http.post<LoginResult>('/auth/login', data, config)
 }
 
 export function logoutApi(): Promise<void> {
-  return http.post<void>('/auth/logout')
+  return http.post<void>('/auth/logout', undefined, { skipAuthRecovery: true })
 }
 
 export function getUserInfoApi(): Promise<UserInfo> {
-  return http.post<UserInfo>('/auth/info')
+  return http.post<UserInfo>('/auth/info', undefined, { authReplay: true })
 }
 
 export function changePasswordApi(data: ChangePasswordParams): Promise<void> {

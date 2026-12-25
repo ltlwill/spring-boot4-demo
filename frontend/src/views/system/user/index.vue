@@ -48,7 +48,7 @@ import ExcelImportDialog from '@/components/ExcelImportDialog.vue'
 import UserRolesDialog from './UserRolesDialog.vue'
 import PasswordStrengthMeter from '@/components/PasswordStrengthMeter.vue'
 
-const { store, ensureAccess } = usePageAccess('user:list')
+const { store, ensureAccess, ensureMutationAccess } = usePageAccess('user:list')
 const pageIcon = useMenuIcon()
 const { options: statusDictOptions } = useDict('common_status')
 const { options: genderDictOptions } = useDict('common_gender')
@@ -472,7 +472,7 @@ async function onResetSubmit(): Promise<void> {
   if (passwordError(resetForm.password, resetForm.confirm)) return
   resetSubmitting.value = true
   try {
-    if (!await ensureAccess('user:reset-password')) return
+    if (!await ensureMutationAccess('user:reset-password')) return
     await resetUserPasswordApi(target.id, resetForm.password)
     toast.success(t('user.resetPasswordSuccess'))
     resetTarget.value = null
@@ -495,7 +495,7 @@ async function onSubmit(): Promise<void> {
   if (dialogMode.value === 'create' && passwordError(editorForm.password, editorForm.passwordConfirm)) return
   submitting.value = true
   try {
-    if (!await ensureAccess(dialogMode.value === 'create' ? 'user:add' : 'user:update')) return
+    if (!await ensureMutationAccess(dialogMode.value === 'create' ? 'user:add' : 'user:update')) return
     const profile = {
       nickname: editorForm.nickname,
       phone: editorForm.phone.trim() || undefined,
@@ -539,7 +539,7 @@ async function handleDelete(row: SysUser): Promise<void> {
       title: t('user.delete'),
       confirmText: t('common.delete'),
     })
-    if (!ok || !await ensureAccess('user:delete')) return
+    if (!ok || !await ensureMutationAccess('user:delete')) return
     await deleteUserApi(row.id)
     toast.success(t('user.deleteSuccess'))
     if (tableData.value.length === 1 && pageQuery.current > 1) pageQuery.current -= 1
