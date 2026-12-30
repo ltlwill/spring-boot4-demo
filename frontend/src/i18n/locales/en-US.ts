@@ -244,7 +244,7 @@ export default {
   login: {
     headlineFirst: 'A modern workspace',
     headlineSecond: 'for enterprise teams',
-    description: 'Spring Boot 4.1.1 powers authentication and multiple data sources. Vue 3 + TypeScript delivers the interface. Ready to use, so you can focus on your business.',
+    description: 'Spring Boot 4.2.1 powers authentication and multiple data sources. Vue 3 + TypeScript delivers the interface. Ready to use, so you can focus on your business.',
     authFeature: 'Sa-Token authentication with annotation and route-based authorization',
     dataFeature: 'MyBatis-Plus dynamic data sources, ready to extend through configuration',
     themeFeature: 'Tailwind CSS + daisyUI components with customizable themes',

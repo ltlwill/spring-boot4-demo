@@ -35,7 +35,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("Spring Boot 4 后端服务 API")
                         .version("1.0.0")
-                        .description("基于 Spring Boot 4.1.1 + MyBatis-Plus 多数据源 + Redis + Sa-Token + Swagger 的后端服务接口文档")
+                        .description("基于 Spring Boot 4.2.1 + MyBatis-Plus 多数据源 + Redis + Sa-Token + Swagger 的后端服务接口文档")
                         .contact(new Contact().name("example").email("dev@example.com"))
                         .license(new License().name("Apache 2.0")))
                 // 定义一个 API Key 类型的安全方案，token 通过请求头传递

@@ -7,7 +7,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 /**
  * 应用启动类。
  *
- * <p>基于 Spring Boot 4.1.1，使用内置 Tomcat 作为 Web 容器。</p>
+ * <p>基于 Spring Boot 4.2.1，使用内置 Tomcat 作为 Web 容器。</p>
  *
  * @author 4dspace
  */

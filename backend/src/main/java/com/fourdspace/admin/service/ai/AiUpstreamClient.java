@@ -1,11 +1,12 @@
 package com.fourdspace.admin.service.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fourdspace.admin.common.exception.BusinessException;
 import com.fourdspace.admin.config.AiProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.BufferedReader;
 import java.io.Closeable;
@@ -107,7 +108,7 @@ public class AiUpstreamClient {
                 JsonNode node;
                 try {
                     node = objectMapper.readTree(data);
-                } catch (IOException e) {
+                } catch (JacksonException e) {
                     continue;
                 }
                 if (node.has("error")) {
@@ -138,7 +139,7 @@ public class AiUpstreamClient {
                 array.addObject().put("role", turn.role()).put("content", turn.content());
             }
             return objectMapper.writeValueAsString(root);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new BusinessException("组装模型请求失败");
         }
     }
@@ -159,7 +160,7 @@ public class AiUpstreamClient {
                 JsonNode node = objectMapper.readTree(text);
                 String message = node.path("error").path("message").asText("");
                 if (!message.isEmpty()) return message;
-            } catch (IOException ignored) {
+            } catch (JacksonException ignored) {
                 // 非 JSON 错误体按原文截断返回
             }
             return text;

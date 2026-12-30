@@ -242,7 +242,7 @@ export default {
   login: {
     headlineFirst: '前后端分离的',
     headlineSecond: '企业级管理后台',
-    description: 'Spring Boot 4.1.1 提供认证鉴权与多数据源能力，Vue 3 + TypeScript 负责界面呈现，开箱即用，专注业务开发。',
+    description: 'Spring Boot 4.2.1 提供认证鉴权与多数据源能力，Vue 3 + TypeScript 负责界面呈现，开箱即用，专注业务开发。',
     authFeature: 'Sa-Token 统一认证，支持注解与路由双重鉴权',
     dataFeature: 'MyBatis-Plus 动态多数据源，配置即可扩展',
     themeFeature: 'Tailwind CSS + daisyUI 组件体系，主题随心定制',
