@@ -7,17 +7,19 @@ import {
   persistAccentColor,
   persistHeaderStyle,
   persistInputBorder,
+  persistMenuExpandMode,
   persistSidebarStyle,
   persistTabMode,
   persistTheme,
   resolveInitialAccentColor,
   resolveInitialHeaderStyle,
   resolveInitialInputBorder,
+  resolveInitialMenuExpandMode,
   resolveInitialSidebarStyle,
   resolveInitialTabMode,
   resolveInitialTheme,
 } from '@/theme'
-import type { HeaderStyle, InputBorder, SidebarStyle, TabMode, Theme } from '@/theme'
+import type { HeaderStyle, InputBorder, MenuExpandMode, SidebarStyle, TabMode, Theme } from '@/theme'
 
 export const useAppStore = defineStore('app', () => {
   const sidebarCollapsed = ref(false)
@@ -27,6 +29,7 @@ export const useAppStore = defineStore('app', () => {
   const accentColor = ref<string>(resolveInitialAccentColor())
   const headerStyle = ref<HeaderStyle>(resolveInitialHeaderStyle())
   const inputBorder = ref<InputBorder>(resolveInitialInputBorder())
+  const menuExpandMode = ref<MenuExpandMode>(resolveInitialMenuExpandMode())
   const isDark = computed(() => theme.value === 'dark')
 
   applyTheme(theme.value)
@@ -50,6 +53,9 @@ export const useAppStore = defineStore('app', () => {
   })
   watch(inputBorder, (value) => {
     persistInputBorder(value)
+  })
+  watch(menuExpandMode, (value) => {
+    persistMenuExpandMode(value)
   })
 
   function toggleSidebar(): void {
@@ -84,6 +90,10 @@ export const useAppStore = defineStore('app', () => {
     inputBorder.value = border
   }
 
+  function setMenuExpandMode(mode: MenuExpandMode): void {
+    menuExpandMode.value = mode
+  }
+
   /** 恢复外观偏好到系统默认（主题跟随系统、主色回品牌色、其余回初始外观） */
   function resetPreferences(): void {
     clearThemePreferences()
@@ -93,6 +103,7 @@ export const useAppStore = defineStore('app', () => {
     sidebarStyle.value = resolveInitialSidebarStyle()
     inputBorder.value = resolveInitialInputBorder()
     tabMode.value = resolveInitialTabMode()
+    menuExpandMode.value = resolveInitialMenuExpandMode()
   }
 
   return {
@@ -112,6 +123,8 @@ export const useAppStore = defineStore('app', () => {
     setHeaderStyle,
     inputBorder,
     setInputBorder,
+    menuExpandMode,
+    setMenuExpandMode,
     resetPreferences,
   }
 })

@@ -15,6 +15,7 @@ const {
   resolveInitialAccentColor,
   resolveInitialHeaderStyle,
   resolveInitialInputBorder,
+  resolveInitialMenuExpandMode,
   resolveInitialSidebarStyle,
   resolveInitialTabMode,
   resolveInitialTheme,
@@ -79,6 +80,14 @@ test('input borders default to neutral and accept the accent mode', () => {
   assert.equal(resolveInitialInputBorder(), 'default')
 })
 
+test('menu expansion defaults to keeping opened directories expanded', () => {
+  assert.equal(resolveInitialMenuExpandMode(), 'keep')
+  values.set('adm:menu-expand-mode', 'collapse')
+  assert.equal(resolveInitialMenuExpandMode(), 'collapse')
+  values.set('adm:menu-expand-mode', 'unknown')
+  assert.equal(resolveInitialMenuExpandMode(), 'keep')
+})
+
 test('theme persistence uses the adm namespace and clearing leaves legacy keys untouched', () => {
   values.set('app-theme', 'dark')
   values.set('app-sidebar-style', 'dark')
@@ -92,12 +101,14 @@ test('theme persistence uses the adm namespace and clearing leaves legacy keys u
     'adm:accent-color',
     'adm:header-style',
     'adm:input-border',
+    'adm:menu-expand-mode',
   ]) {
     values.set(key, 'set')
   }
   clearThemePreferences()
   assert.equal(values.has('adm:theme'), false)
   assert.equal(values.has('adm:sidebar-style'), false)
+  assert.equal(values.has('adm:menu-expand-mode'), false)
   assert.equal(values.get('app-theme'), 'dark')
   assert.equal(values.get('app-sidebar-style'), 'dark')
 })

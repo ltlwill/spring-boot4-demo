@@ -1,4 +1,5 @@
 import type { Component } from 'vue'
+import type { MenuExpandMode } from '../theme/index.ts'
 
 export interface SidebarNode {
   id: number
@@ -51,4 +52,37 @@ function findGroupChain(nodes: SidebarNode[], path: string): string[] | null {
 /** 当前路由路径所在分支的目录 key 链（用于自动展开） */
 export function expandedKeysForPath(nodes: SidebarNode[], path: string): string[] {
   return findGroupChain(nodes, path) ?? []
+}
+
+function collectGroupKeys(nodes: SidebarNode[], keys: string[] = []): string[] {
+  for (const node of nodes) {
+    if (node.children?.length) {
+      keys.push(groupKey(node))
+      collectGroupKeys(node.children, keys)
+    }
+  }
+  return keys
+}
+
+/**
+ * 计算菜单应展开的目录 key：
+ * keep 保留已展开的有效目录并补充当前路由分支，collapse 仅保留当前路由分支。
+ */
+export function resolveExpandedKeys(
+  mode: MenuExpandMode,
+  nodes: SidebarNode[],
+  currentKeys: string[],
+  path: string,
+): string[] {
+  const branchKeys = expandedKeysForPath(nodes, path)
+  if (mode === 'collapse') return branchKeys
+  const valid = new Set(collectGroupKeys(nodes))
+  const merged: string[] = []
+  for (const key of currentKeys) {
+    if (valid.has(key) && !merged.includes(key)) merged.push(key)
+  }
+  for (const key of branchKeys) {
+    if (!merged.includes(key)) merged.push(key)
+  }
+  return merged
 }

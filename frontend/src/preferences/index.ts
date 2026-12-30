@@ -1,6 +1,6 @@
 import type { Locale, MessageKey } from '../i18n'
 import { ACCENT_PRESETS } from '../theme/index.ts'
-import type { HeaderStyle, InputBorder, SidebarStyle, TabMode, Theme } from '../theme/index.ts'
+import type { HeaderStyle, InputBorder, MenuExpandMode, SidebarStyle, TabMode, Theme } from '../theme/index.ts'
 
 export interface PreferenceContext {
   isDark: boolean
@@ -14,6 +14,7 @@ export interface PreferenceValues {
   sidebarStyle: SidebarStyle
   inputBorder: InputBorder
   tabMode: TabMode
+  menuExpandMode: MenuExpandMode
 }
 
 interface PreferenceBase<K extends keyof PreferenceValues> {
@@ -111,6 +112,16 @@ export const preferenceDefinitions: PreferenceDefinition[] = [
     options: [
       { value: 'single', labelKey: 'layout.tabSingle' },
       { value: 'multi', labelKey: 'layout.tabMulti' },
+    ],
+  },
+  {
+    key: 'menuExpandMode',
+    type: 'radio',
+    labelKey: 'settings.menuExpandMode',
+    hintKey: 'settings.menuExpandModeHint',
+    options: [
+      { value: 'keep', labelKey: 'settings.menuExpandKeep' },
+      { value: 'collapse', labelKey: 'settings.menuExpandCollapse' },
     ],
   },
 ]

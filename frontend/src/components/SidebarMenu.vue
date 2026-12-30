@@ -5,11 +5,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { Folder } from 'lucide-vue-next'
 import { NMenu } from 'naive-ui'
 import type { MenuOption } from 'naive-ui'
-import { buildSidebarOptions, expandedKeysForPath } from '@/utils/sidebar-menu'
+import { buildSidebarOptions, resolveExpandedKeys } from '@/utils/sidebar-menu'
 import type { SidebarNode, SidebarOption } from '@/utils/sidebar-menu'
 import { sidebarMenuOverrides, sidebarMenuStyleVars } from '@/theme/sidebar'
 import type { SidebarVariant } from '@/theme/sidebar'
 import { DEFAULT_ACCENT } from '@/theme'
+import { useAppStore } from '@/stores/app'
 
 const props = withDefaults(defineProps<{
   nodes: SidebarNode[]
@@ -20,22 +21,25 @@ const props = withDefaults(defineProps<{
 
 const route = useRoute()
 const router = useRouter()
+const appStore = useAppStore()
 
 const options = computed(() => buildSidebarOptions(props.nodes) as unknown as MenuOption[])
 const selectedKey = computed(() => route.path)
 const overrides = computed(() => sidebarMenuOverrides(props.variant, props.accent))
 const menuStyle = computed(() => sidebarMenuStyleVars(props.variant, props.accent))
 
-const expandedKeys = ref<string[]>(expandedKeysForPath(props.nodes, route.path))
+const expandedKeys = ref<string[]>(
+  resolveExpandedKeys(appStore.menuExpandMode, props.nodes, [], route.path),
+)
 
-/** 与旧版 details :open 语义一致：只展开当前路由所在分支，其余目录自动收起 */
 function syncExpanded(): void {
-  const branchKeys = expandedKeysForPath(props.nodes, route.path)
-  if (branchKeys.join('\u0000') !== expandedKeys.value.join('\u0000')) expandedKeys.value = branchKeys
+  const nextKeys = resolveExpandedKeys(appStore.menuExpandMode, props.nodes, expandedKeys.value, route.path)
+  if (nextKeys.join('\u0000') !== expandedKeys.value.join('\u0000')) expandedKeys.value = nextKeys
 }
 
 watch(() => route.path, syncExpanded)
 watch(() => props.nodes, syncExpanded)
+watch(() => appStore.menuExpandMode, syncExpanded)
 
 function onSelect(key: string): void {
   if (key !== route.path) void router.push(key)

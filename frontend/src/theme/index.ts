@@ -6,6 +6,7 @@ export type SidebarStyle = 'dark' | 'light' | 'primary'
 export type TabMode = 'single' | 'multi'
 export type HeaderStyle = 'auto' | 'dark' | 'sidebar'
 export type InputBorder = 'default' | 'accent'
+export type MenuExpandMode = 'keep' | 'collapse'
 
 /** 主色预设色板，首个为品牌粉 */
 export const ACCENT_PRESETS = ['#f43098', '#8b5cf6', '#3b82f6', '#10b981', '#f59e0b', '#06b6d4', '#ef4444']
@@ -84,6 +85,15 @@ export function persistInputBorder(border: InputBorder): void {
   localStorage.setItem(STORAGE_KEYS.inputBorder, border)
 }
 
+/** 点击其他菜单时已展开目录的处理方式，默认保持展开 */
+export function resolveInitialMenuExpandMode(): MenuExpandMode {
+  return localStorage.getItem(STORAGE_KEYS.menuExpandMode) === 'collapse' ? 'collapse' : 'keep'
+}
+
+export function persistMenuExpandMode(mode: MenuExpandMode): void {
+  localStorage.setItem(STORAGE_KEYS.menuExpandMode, mode)
+}
+
 /** 清除全部外观偏好，使 resolveInitial* 重新按系统默认解析 */
 export function clearThemePreferences(): void {
   for (const key of [
@@ -93,6 +103,7 @@ export function clearThemePreferences(): void {
     STORAGE_KEYS.accentColor,
     STORAGE_KEYS.headerStyle,
     STORAGE_KEYS.inputBorder,
+    STORAGE_KEYS.menuExpandMode,
   ]) {
     localStorage.removeItem(key)
   }

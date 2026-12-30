@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-const { buildSidebarOptions, expandedKeysForPath } = await import('../src/utils/sidebar-menu.ts')
+const { buildSidebarOptions, expandedKeysForPath, resolveExpandedKeys } = await import('../src/utils/sidebar-menu.ts')
 
 const leaf = (id, path, title = path) => ({ id, path, title })
 const group = (id, title, children) => ({ id, title, children })
@@ -48,4 +48,21 @@ test('expanded keys contain the group chain of the active path only', () => {
   assert.deepEqual(expandedKeysForPath(nodes, '/ext/9'), [])
   assert.deepEqual(expandedKeysForPath(nodes, '/missing'), [])
   assert.deepEqual(expandedKeysForPath([], '/dashboard'), [])
+})
+
+test('keep mode merges the active branch without dropping opened groups', () => {
+  assert.deepEqual(
+    resolveExpandedKeys('keep', nodes, ['g-2', 'g-4', 'g-999', '/system/user', 'g-2'], '/deep/page'),
+    ['g-2', 'g-4', 'g-42'],
+  )
+  assert.deepEqual(resolveExpandedKeys('keep', nodes, ['g-2', 'g-4'], '/dashboard'), ['g-2', 'g-4'])
+  assert.deepEqual(resolveExpandedKeys('keep', nodes, [], '/system/user'), ['g-2'])
+})
+
+test('collapse mode keeps only the active branch and drops stale groups', () => {
+  assert.deepEqual(
+    resolveExpandedKeys('collapse', nodes, ['g-2', 'g-4', 'g-999'], '/deep/page'),
+    ['g-4', 'g-42'],
+  )
+  assert.deepEqual(resolveExpandedKeys('collapse', nodes, ['g-2', 'g-4'], '/dashboard'), [])
 })

@@ -8,6 +8,7 @@ export const STORAGE_KEYS = {
   headerStyle: `${STORAGE_PREFIX}header-style`,
   inputBorder: `${STORAGE_PREFIX}input-border`,
   tabMode: `${STORAGE_PREFIX}tab-mode`,
+  menuExpandMode: `${STORAGE_PREFIX}menu-expand-mode`,
   tokenName: `${STORAGE_PREFIX}token-name`,
   tokenValue: `${STORAGE_PREFIX}token-value`,
   lastUsername: `${STORAGE_PREFIX}last-username`,

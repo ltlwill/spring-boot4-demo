@@ -8,7 +8,7 @@ import { i18n, resetLocale, setLocale, t } from '@/i18n'
 import type { Locale } from '@/i18n'
 import { preferenceDefinitions } from '@/preferences'
 import type { PreferenceDefinition, PreferenceValues } from '@/preferences'
-import type { HeaderStyle, InputBorder, SidebarStyle, TabMode, Theme } from '@/theme'
+import type { HeaderStyle, InputBorder, MenuExpandMode, SidebarStyle, TabMode, Theme } from '@/theme'
 
 defineProps<{ show: boolean }>()
 const emit = defineEmits<{ (event: 'update:show', value: boolean): void }>()
@@ -45,6 +45,10 @@ const bindings: { [K in keyof PreferenceValues]: { value: () => PreferenceValues
   tabMode: {
     value: () => appStore.tabMode,
     apply: (value: TabMode) => appStore.setTabMode(value),
+  },
+  menuExpandMode: {
+    value: () => appStore.menuExpandMode,
+    apply: (value: MenuExpandMode) => appStore.setMenuExpandMode(value),
   },
 }
 

@@ -12,6 +12,7 @@ const {
   resolveInitialAccentColor,
   resolveInitialHeaderStyle,
   resolveInitialInputBorder,
+  resolveInitialMenuExpandMode,
   resolveInitialSidebarStyle,
   resolveInitialTabMode,
 } = await import('../src/theme/index.ts')
@@ -78,12 +79,21 @@ test('top bar and input border expose the agreed presets', () => {
   ])
 })
 
+test('menu expansion offers keeping directories open or collapsing them', () => {
+  const menu = byKey('menuExpandMode')
+  assert.deepEqual(menu.options.map((option) => option.value), ['keep', 'collapse'])
+  assert.deepEqual(menu.options.map((option) => option.labelKey), [
+    'settings.menuExpandKeep',
+    'settings.menuExpandCollapse',
+  ])
+})
+
 test('only the sidebar colour is locked while the dark theme is active', () => {
   const sidebar = byKey('sidebarStyle')
   assert.equal(sidebar.locked({ isDark: true }), true)
   assert.equal(sidebar.locked({ isDark: false }), false)
   assert.equal(sidebar.lockedHintKey, 'settings.sidebarStyleLockedHint')
-  for (const key of ['tabMode', 'headerStyle', 'inputBorder', 'accentColor']) {
+  for (const key of ['tabMode', 'headerStyle', 'inputBorder', 'menuExpandMode', 'accentColor']) {
     const definition = byKey(key)
     assert.equal(definition.locked?.({ isDark: true }) ?? false, false, key)
     assert.equal(definition.lockedHintKey, undefined, key)
@@ -96,6 +106,7 @@ test('stored preferences always resolve to a registered option', () => {
     ['tabMode', resolveInitialTabMode()],
     ['headerStyle', resolveInitialHeaderStyle()],
     ['inputBorder', resolveInitialInputBorder()],
+    ['menuExpandMode', resolveInitialMenuExpandMode()],
   ]) {
     assert.ok(byKey(key).options.some((option) => option.value === value), `${key}: ${value}`)
   }
@@ -119,7 +130,7 @@ test('theme is a registered preference and is never locked', () => {
   assert.equal(theme.lockedHintKey, undefined)
 })
 
-test('settings groups are ordered language, theme, accent, top bar, sidebar, input border and tab mode', () => {
+test('settings groups are ordered language, theme, accent, top bar, sidebar, input border, tab mode and menu expansion', () => {
   assert.deepEqual(preferenceDefinitions.map((definition) => definition.key), [
     'locale',
     'theme',
@@ -128,6 +139,7 @@ test('settings groups are ordered language, theme, accent, top bar, sidebar, inp
     'sidebarStyle',
     'inputBorder',
     'tabMode',
+    'menuExpandMode',
   ])
 })
 
