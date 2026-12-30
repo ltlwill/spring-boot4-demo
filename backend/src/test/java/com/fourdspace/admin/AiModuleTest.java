@@ -21,6 +21,7 @@ import javax.sql.DataSource;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -50,6 +51,8 @@ class AiModuleTest {
     static HttpServer upstream;
     static int upstreamPort;
     static final AtomicReference<String> lastAuthorization = new AtomicReference<>();
+    static final AtomicReference<String> lastRequestBody = new AtomicReference<>();
+    static final AtomicReference<String> responseMode = new AtomicReference<>("ok");
     final HttpClient client = HttpClient.newHttpClient();
 
     @BeforeAll
@@ -57,7 +60,16 @@ class AiModuleTest {
         upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         upstream.createContext("/v1/chat/completions", exchange -> {
             lastAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            exchange.getRequestBody().readAllBytes();
+            lastRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            if ("error".equals(responseMode.get())) {
+                byte[] body = "{\"error\":{\"message\":\"mock upstream down\"}}".getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(500, body.length);
+                try (OutputStream out = exchange.getResponseBody()) {
+                    out.write(body);
+                }
+                return;
+            }
             exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
             exchange.sendResponseHeaders(200, 0);
             try (OutputStream out = exchange.getResponseBody()) {
@@ -66,6 +78,8 @@ class AiModuleTest {
                     out.write(payload.getBytes(StandardCharsets.UTF_8));
                     out.flush();
                 }
+                out.write("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":7}}\n\n"
+                        .getBytes(StandardCharsets.UTF_8));
                 out.write("data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8));
                 out.flush();
             } catch (Exception ignored) {
@@ -86,6 +100,8 @@ class AiModuleTest {
         runScript("rbac-fixture.sql");
         runScript("ai-fixture.sql");
         lastAuthorization.set(null);
+        lastRequestBody.set(null);
+        responseMode.set("ok");
         jdbc = new JdbcTemplate(dataSource);
         admin = StpUtil.getStpLogic().createLoginSession(1L);
         reader = StpUtil.getStpLogic().createLoginSession(2L);
@@ -223,6 +239,9 @@ class AiModuleTest {
         JSONObject done = JSONUtil.parseObj(frames.get(3).data());
         long conversationId = done.getLong("conversationId");
         assertThat(conversationId).isPositive();
+        assertThat(done.getInt("promptTokens")).isEqualTo(12);
+        assertThat(done.getInt("completionTokens")).isEqualTo(7);
+        assertThat(lastRequestBody.get()).contains("\"stream_options\"").contains("\"include_usage\":true");
 
         JSONArray conversations = request("GET", "/ai/conversations", admin, null).getJSONArray("data");
         assertThat(conversations.size()).isEqualTo(1);
@@ -237,6 +256,9 @@ class AiModuleTest {
         assertThat(messages.getJSONObject(1).getStr("content")).isEqualTo("你好，世界");
         assertThat(messages.getJSONObject(1).getStr("status")).isEqualTo("success");
         assertThat(messages.getJSONObject(1).getStr("modelCode")).isEqualTo("mock-chat");
+        assertThat(messages.getJSONObject(1).getInt("promptTokens")).isEqualTo(12);
+        assertThat(messages.getJSONObject(1).getInt("completionTokens")).isEqualTo(7);
+        assertThat(messages.getJSONObject(1).getInt("latencyMs")).isNotNegative();
 
         long userMessageId = messages.getJSONObject(0).getLong("id");
         long assistantMessageId = messages.getJSONObject(1).getLong("id");
@@ -336,6 +358,109 @@ class AiModuleTest {
         chat.put("content", "你好");
         assertThat(request("POST", "/ai/chat/stream", reader, chat).getInt("code")).isEqualTo(403);
         assertThat(request("POST", "/ai/providers/99999/test", reader, null).getInt("code")).isEqualTo(403);
+    }
+
+    @Test
+    void conversationSearchMatchesTitleAndMessageContent() throws Exception {
+        long modelId = createMockModel();
+        long firstId = JSONUtil.parseObj(streamChat(modelId,
+                "这是一段超过二十个字符的测试消息，末尾包含独特标记紫罗兰", null, null).get(0).data())
+                .getLong("conversationId");
+        long secondId = JSONUtil.parseObj(streamChat(modelId, "标题搜索关键字", null, null).get(0).data())
+                .getLong("conversationId");
+
+        JSONArray byContent = request("GET", "/ai/conversations?keyword="
+                + URLEncoder.encode("紫罗兰", StandardCharsets.UTF_8), admin, null).getJSONArray("data");
+        assertThat(byContent.size()).isEqualTo(1);
+        assertThat(byContent.getJSONObject(0).getLong("id")).isEqualTo(firstId);
+
+        JSONArray byTitle = request("GET", "/ai/conversations?keyword="
+                + URLEncoder.encode("标题搜索", StandardCharsets.UTF_8), admin, null).getJSONArray("data");
+        assertThat(byTitle.size()).isEqualTo(1);
+        assertThat(byTitle.getJSONObject(0).getLong("id")).isEqualTo(secondId);
+
+        assertThat(request("GET", "/ai/conversations?keyword=%25", admin, null).getJSONArray("data")).isEmpty();
+        assertThat(request("GET", "/ai/conversations?keyword=%20", admin, null).getJSONArray("data").size())
+                .isEqualTo(2);
+    }
+
+    @Test
+    void failedReplyIsPersistedAndCanBeRetriedWithoutDuplicatingUserMessage() throws Exception {
+        long modelId = createMockModel();
+        responseMode.set("error");
+        List<SseFrame> first = streamChat(modelId, "需要重试的问题", null, null);
+        assertThat(first).extracting(SseFrame::event).containsExactly("start", "error");
+        JSONObject start = JSONUtil.parseObj(first.get(0).data());
+        long conversationId = start.getLong("conversationId");
+        long userMessageId = start.getLong("userMessageId");
+
+        JSONArray failedMessages = request("GET", "/ai/conversations/" + conversationId + "/messages",
+                admin, null).getJSONArray("data");
+        assertThat(failedMessages.size()).isEqualTo(2);
+        assertThat(failedMessages.getJSONObject(0).getStr("role")).isEqualTo("user");
+        JSONObject failedReply = failedMessages.getJSONObject(1);
+        assertThat(failedReply.getStr("role")).isEqualTo("assistant");
+        assertThat(failedReply.getStr("status")).isEqualTo("error");
+        assertThat(failedReply.getStr("content")).isEmpty();
+        assertThat(failedReply.getStr("modelCode")).isEqualTo("mock-chat");
+
+        Map<String, Object> blank = new HashMap<>();
+        blank.put("modelId", modelId);
+        blank.put("content", "   ");
+        assertThat(request("POST", "/ai/chat/stream", admin, blank).getInt("code")).isNotEqualTo(200);
+
+        responseMode.set("ok");
+        List<SseFrame> retried = streamChat(modelId, null, conversationId, userMessageId);
+        assertThat(retried).extracting(SseFrame::event).containsExactly("start", "delta", "delta", "done");
+        JSONObject retryStart = JSONUtil.parseObj(retried.get(0).data());
+        assertThat(retryStart.getLong("conversationId")).isEqualTo(conversationId);
+        assertThat(retryStart.getLong("userMessageId")).isEqualTo(userMessageId);
+        JSONObject done = JSONUtil.parseObj(retried.get(3).data());
+        assertThat(done.getInt("promptTokens")).isEqualTo(12);
+        assertThat(done.getInt("completionTokens")).isEqualTo(7);
+        assertThat(lastRequestBody.get().split("\"role\":\"user\"", -1)).hasSize(2);
+
+        JSONArray replies = request("GET", "/ai/conversations/" + conversationId + "/messages",
+                admin, null).getJSONArray("data");
+        assertThat(replies.size()).isEqualTo(2);
+        assertThat(replies.getJSONObject(0).getLong("id")).isEqualTo(userMessageId);
+        assertThat(replies.getJSONObject(1).getStr("role")).isEqualTo("assistant");
+        assertThat(replies.getJSONObject(1).getStr("status")).isEqualTo("success");
+        assertThat(replies.getJSONObject(1).getStr("content")).isEqualTo("你好，世界");
+        assertThat(replies.getJSONObject(1).getInt("promptTokens")).isEqualTo(12);
+
+        Map<String, Object> retryAgain = new HashMap<>();
+        retryAgain.put("modelId", modelId);
+        retryAgain.put("conversationId", conversationId);
+        retryAgain.put("retryUserMessageId", userMessageId);
+        assertThat(request("POST", "/ai/chat/stream", admin, retryAgain).getInt("code")).isNotEqualTo(200);
+    }
+
+    private long createMockModel() throws Exception {
+        assertCode(request("POST", "/ai/providers", admin, provider("mock", "Mock AI", "sk-test-1234")), 200);
+        long providerId = firstRecord("mock").getLong("id");
+        assertCode(request("POST", "/ai/providers/" + providerId + "/models", admin,
+                model("mock-chat", "Mock Chat")), 200);
+        return modelId(providerId, "mock-chat");
+    }
+
+    private List<SseFrame> streamChat(long modelId, String content, Long conversationId,
+                                      Long retryUserMessageId) throws Exception {
+        Map<String, Object> chat = new HashMap<>();
+        chat.put("modelId", modelId);
+        if (content != null) chat.put("content", content);
+        if (conversationId != null) chat.put("conversationId", conversationId);
+        if (retryUserMessageId != null) chat.put("retryUserMessageId", retryUserMessageId);
+        HttpRequest streamRequest = HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + port + "/api/ai/chat/stream"))
+                .header("Content-Type", "application/json")
+                .header(StpUtil.getTokenName(), admin)
+                .timeout(Duration.ofSeconds(20))
+                .POST(HttpRequest.BodyPublishers.ofString(JSONUtil.toJsonStr(chat)))
+                .build();
+        HttpResponse<String> response = client.send(streamRequest, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return parseSse(response.body());
     }
 
     private JSONObject firstRecord(String code) throws Exception {

@@ -20,6 +20,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -73,6 +74,23 @@ public class AiUpstreamClient {
                        Consumer<String> onDelta,
                        BooleanSupplier cancelled,
                        Consumer<Closeable> onOpen) {
+        stream(baseUrl, apiKey, modelCode, messages, timeoutSeconds, onDelta, cancelled, onOpen, null);
+    }
+
+    /**
+     * 发起流式对话，并在上游返回 usage 时回调 token 用量。
+     *
+     * @param onUsage token 用量回调（promptTokens, completionTokens），可为 null
+     */
+    public void stream(String baseUrl,
+                       String apiKey,
+                       String modelCode,
+                       List<ChatTurn> messages,
+                       int timeoutSeconds,
+                       Consumer<String> onDelta,
+                       BooleanSupplier cancelled,
+                       Consumer<Closeable> onOpen,
+                       BiConsumer<Integer, Integer> onUsage) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(completionsUrl(baseUrl)))
                 .timeout(Duration.ofSeconds(Math.max(5, timeoutSeconds)))
                 .header("Content-Type", "application/json; charset=utf-8")
@@ -115,6 +133,14 @@ public class AiUpstreamClient {
                     String message = node.path("error").path("message").asText("未知错误");
                     throw new BusinessException("模型服务错误：" + message);
                 }
+                JsonNode usage = node.get("usage");
+                if (onUsage != null && usage != null && usage.isObject()) {
+                    JsonNode prompt = usage.get("prompt_tokens");
+                    JsonNode completion = usage.get("completion_tokens");
+                    if (prompt != null && prompt.isNumber() && completion != null && completion.isNumber()) {
+                        onUsage.accept(prompt.asInt(), completion.asInt());
+                    }
+                }
                 JsonNode delta = node.path("choices").path(0).path("delta").path("content");
                 if (!delta.isMissingNode() && !delta.isNull()) {
                     String text = delta.asText();
@@ -134,6 +160,9 @@ public class AiUpstreamClient {
             var root = objectMapper.createObjectNode();
             root.put("model", modelCode);
             root.put("stream", true);
+            if (properties.isIncludeUsage()) {
+                root.putObject("stream_options").put("include_usage", true);
+            }
             var array = root.putArray("messages");
             for (ChatTurn turn : messages) {
                 array.addObject().put("role", turn.role()).put("content", turn.content());

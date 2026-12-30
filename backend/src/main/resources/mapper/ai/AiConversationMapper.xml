@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fourdspace.admin.mapper.ai.AiConversationMapper">
+
+    <select id="selectOwnersByIds" resultType="com.fourdspace.admin.entity.ai.AiConversation">
+        SELECT id, user_id AS userId
+        FROM ai_conversation
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+</mapper>

@@ -222,7 +222,7 @@ const columns = computed<DataTableColumns<SysJob>>(() => {
         buttons.push(
           h(
             NPopconfirm,
-            { onPositiveClick: () => { void removeJob(row) } },
+            { onPositiveClick: () => { void removeJob(row) }, positiveButtonProps: { type: 'error' } },
             {
               trigger: () => h(
                 NButton,

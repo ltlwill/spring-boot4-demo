@@ -129,11 +129,11 @@ export const deleteAiModelApi = (providerId: number, modelId: number): Promise<b
 export const testAiProviderApi = (id: number): Promise<AiProviderTestResult> =>
   http.post(`/ai/providers/${id}/test`)
 
-export const listAiConversationsApi = (): Promise<AiConversation[]> =>
-  http.get('/ai/conversations')
+export const listAiConversationsApi = (keyword?: string): Promise<AiConversation[]> =>
+  http.get('/ai/conversations', keyword?.trim() ? { keyword: keyword.trim() } : undefined, { silentError: true })
 
 export const listAiMessagesApi = (conversationId: number): Promise<AiChatMessage[]> =>
-  http.get(`/ai/conversations/${conversationId}/messages`)
+  http.get(`/ai/conversations/${conversationId}/messages`, undefined, { silentError: true })
 
 export const renameAiConversationApi = (conversationId: number, title: string): Promise<boolean> =>
   http.put(`/ai/conversations/${conversationId}/title`, { title })

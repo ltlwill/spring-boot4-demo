@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -44,11 +45,11 @@ public class AiChatController {
         return chatService.stream(request);
     }
 
-    @Operation(summary = "我的会话列表")
+    @Operation(summary = "我的会话列表", description = "可选 keyword 按标题或消息内容搜索")
     @SaCheckPermission("ai:chat")
     @GetMapping("/conversations")
-    public R<List<ConversationVO>> conversations() {
-        return R.ok(chatService.conversations());
+    public R<List<ConversationVO>> conversations(@RequestParam(required = false) String keyword) {
+        return R.ok(chatService.conversations(keyword));
     }
 
     @Operation(summary = "会话消息列表")

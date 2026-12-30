@@ -21,7 +21,7 @@ import {
   User,
   X,
 } from 'lucide-vue-next'
-import { NDropdown } from 'naive-ui'
+import { NDropdown, NDrawer, NDrawerContent } from 'naive-ui'
 import type { DropdownOption } from 'naive-ui'
 import screenfull from 'screenfull'
 import { logoSrc } from '@/utils/logo'
@@ -164,6 +164,7 @@ const avatarMenuOptions = computed<DropdownOption[]>(() => [
 
 const settingsVisible = ref(false)
 const profileVisible = ref(false)
+const mobileSidebarOpen = ref(false)
 
 const fullscreenEnabled = screenfull.isEnabled
 const isFullscreen = ref(screenfull.isFullscreen)
@@ -263,6 +264,7 @@ function tabLabel(tab: PageTab): string {
 watch(
   () => [appStore.tabMode, route.path] as const,
   () => {
+    mobileSidebarOpen.value = false
     if (appStore.tabMode !== 'multi') {
       tabsStore.reset()
       return
@@ -462,7 +464,7 @@ async function onLogout(): Promise<void> {
 <template>
   <div class="flex h-screen bg-base-200">
     <aside
-      class="app-sidebar flex shrink-0 flex-col overflow-hidden transition-[width] duration-200"
+      class="app-sidebar hidden shrink-0 flex-col overflow-hidden transition-[width] duration-200 md:flex"
       :class="[
         appStore.sidebarCollapsed ? 'w-16' : 'w-56',
         sidebarClass,
@@ -496,10 +498,20 @@ async function onLogout(): Promise<void> {
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <header class="navbar h-14 min-h-0 shrink-0 border-b px-4" :class="headerClass">
-        <div class="flex min-w-0 flex-1 items-center gap-3">
+      <header class="navbar h-14 min-h-0 shrink-0 border-b px-2 md:px-4" :class="headerClass">
+        <div class="flex min-w-0 flex-1 items-center gap-2 md:gap-3">
           <button
-            class="btn btn-square btn-ghost btn-sm"
+            type="button"
+            class="btn btn-square btn-ghost btn-sm md:hidden"
+            :class="headerActionClass"
+            :aria-label="t('layout.expandSidebar')"
+            @click="mobileSidebarOpen = true"
+          >
+            <PanelLeftOpen class="size-5" />
+          </button>
+          <button
+            type="button"
+            class="btn btn-square btn-ghost btn-sm hidden md:inline-flex"
             :class="headerActionClass"
             :aria-label="appStore.sidebarCollapsed ? t('layout.expandSidebar') : t('layout.collapseSidebar')"
             @click="appStore.toggleSidebar()"
@@ -507,7 +519,7 @@ async function onLogout(): Promise<void> {
             <PanelLeftOpen v-if="appStore.sidebarCollapsed" class="size-5" />
             <PanelLeftClose v-else class="size-5" />
           </button>
-          <div class="breadcrumbs text-sm">
+          <div class="breadcrumbs hidden min-w-0 text-sm md:block">
             <ul>
               <li v-for="(crumb, index) in breadcrumbs" :key="`${crumb.label}-${index}`">
                 <router-link v-if="crumb.path" :to="crumb.path">{{ crumb.label }}</router-link>
@@ -517,7 +529,7 @@ async function onLogout(): Promise<void> {
           </div>
         </div>
 
-        <div class="flex flex-none items-center gap-2">
+        <div class="flex flex-none items-center gap-1 md:gap-2">
           <LanguageSwitcher :tone="languageTone" />
           <button
             class="btn btn-square btn-ghost btn-sm"
@@ -530,7 +542,7 @@ async function onLogout(): Promise<void> {
           </button>
           <button
             v-if="fullscreenEnabled"
-            class="btn btn-square btn-ghost btn-sm"
+            class="btn btn-square btn-ghost btn-sm hidden md:inline-flex"
             :class="headerActionClass"
             :aria-label="isFullscreen ? t('layout.exitFullscreen') : t('layout.fullscreen')"
             @click="toggleFullscreen"
@@ -558,8 +570,8 @@ async function onLogout(): Promise<void> {
                   <span class="text-sm">{{ avatarText }}</span>
                 </div>
               </div>
-              <span class="text-sm">{{ avatarLabel }}</span>
-              <ChevronDown class="size-4" />
+              <span class="hidden text-sm sm:inline">{{ avatarLabel }}</span>
+              <ChevronDown class="hidden size-4 sm:block" />
             </button>
           </NDropdown>
         </div>
@@ -690,5 +702,36 @@ async function onLogout(): Promise<void> {
         </button>
       </div>
     </Teleport>
+
+    <NDrawer
+      v-model:show="mobileSidebarOpen"
+      placement="left"
+      :width="224"
+    >
+      <NDrawerContent :native-scrollbar="false" body-content-style="padding: 0; height: 100%;">
+        <div class="flex h-full flex-col" :class="sidebarClass">
+          <div
+            class="flex h-14 shrink-0 items-center gap-2.5 border-b px-4 whitespace-nowrap"
+            :class="sidebarDivider"
+          >
+            <img
+              :src="sidebarLogo"
+              :alt="t('common.appTitle')"
+              class="size-8 shrink-0 rounded-lg object-cover"
+            />
+            <span class="min-w-0 truncate text-base font-semibold">
+              {{ t('common.appTitle') }}
+            </span>
+          </div>
+          <div class="app-sidebar-scroll min-h-0 flex-1 overflow-y-auto">
+            <SidebarMenu
+              :nodes="menus"
+              :variant="sidebarVariant"
+              :accent="appStore.accentColor"
+            />
+          </div>
+        </div>
+      </NDrawerContent>
+    </NDrawer>
   </div>
 </template>

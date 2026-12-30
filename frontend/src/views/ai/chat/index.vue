@@ -5,18 +5,24 @@ import { toast } from 'vue-sonner'
 import {
   Bot,
   Copy,
+  Download,
   History,
+  Inbox,
   MessageSquarePlus,
   Pencil,
   Plus,
+  RotateCcw,
+  Search,
   Send,
   Sparkles,
   Square,
   Trash2,
+  X,
 } from 'lucide-vue-next'
-import { NButton, NDrawer, NDrawerContent, NSelect, NSpin } from 'naive-ui'
-import type { SelectGroupOption, SelectOption } from 'naive-ui'
+import { NButton, NDrawer, NDrawerContent, NDropdown, NSelect, NSpin } from 'naive-ui'
+import type { DropdownOption, SelectGroupOption, SelectOption } from 'naive-ui'
 import copy from 'copy-to-clipboard'
+import dayjs from 'dayjs'
 import {
   availableProvidersApi,
   deleteAiConversationApi,
@@ -39,11 +45,16 @@ import {
 import { captureScroll, restoredScrollTop } from '@/utils/scroll-anchor'
 import type { ScrollSnapshot } from '@/utils/scroll-anchor'
 import { pickDefaultModelId, parseStoredModelId, resolveConversationModelId } from '@/utils/ai-model-selection'
+import { findRetryUserMessageId, resolveMessageUsage, summarizeConversationUsage } from '@/utils/ai-chat'
+import { buildConversationExport } from '@/utils/ai-export'
+import type { AiExportFormat } from '@/utils/ai-export'
+import { AUDIT_TIME_FORMAT, saveBlob } from '@/utils/audit-log'
 import { formatSeconds } from '@/utils/latency'
 import { STORAGE_KEYS } from '@/utils/storage'
 import { t } from '@/i18n'
 import MarkdownView from '@/components/MarkdownView.vue'
 import ProviderLogo from '@/components/ProviderLogo.vue'
+import AsyncState from '@/components/AsyncState.vue'
 
 interface ChatItem {
   key: string
@@ -54,6 +65,8 @@ interface ChatItem {
   streaming?: boolean
   modelCode?: string | null
   latencyMs?: number | null
+  promptTokens?: number | null
+  completionTokens?: number | null
   error?: string
 }
 
@@ -64,10 +77,18 @@ const providers = ref<AiAvailableProvider[]>([])
 const availabilityLoading = ref(false)
 const conversations = ref<AiConversation[]>([])
 const conversationsLoading = ref(false)
+const historyError = ref<string | null>(null)
+const historyKeyword = ref('')
+const appliedKeyword = ref('')
+let historyTimer: ReturnType<typeof setTimeout> | null = null
+let historyRequest = 0
 const currentConversationId = ref<number | null>(null)
+const currentConversationTitle = ref('')
+let messageRequest = 0
 const selectedModelId = ref<number | null>(null)
 const messages = ref<ChatItem[]>([])
 const messagesLoading = ref(false)
+const messagesError = ref<string | null>(null)
 const streaming = ref(false)
 const input = ref('')
 const messagesEl = ref<HTMLElement | null>(null)
@@ -86,7 +107,6 @@ let dragStartY = 0
 let dragStartHeight = 0
 
 let localSeq = 0
-let messageRequest = 0
 let stopRequested = false
 const abortController = ref<AbortController | null>(null)
 /* 生成中的删除需要等本轮流结束后再调删除接口，避免后端还在写消息 */
@@ -101,11 +121,31 @@ let target: ChatItem | null = null
 
 const hasModels = computed(() => providers.value.some((provider) => provider.models.length > 0))
 const canSend = computed(() => !streaming.value && selectedModelId.value !== null && input.value.trim() !== '')
-const currentTitle = computed(() => {
-  const found = conversations.value.find((item) => item.id === currentConversationId.value)
-  return found?.title || t('aiChat.newChat')
-})
+const currentTitle = computed(() => currentConversationTitle.value || t('aiChat.newChat'))
 const canOpenProvider = computed(() => userStore.hasPermission('ai:provider:list'))
+const conversationUsage = computed(() => summarizeConversationUsage(messages.value))
+const headerUsageText = computed(() => {
+  if (!messages.value.length) return ''
+  if (!conversationUsage.value) return t('aiChat.usageUnavailable')
+  return t('aiChat.sessionUsage', {
+    prompt: conversationUsage.value.prompt,
+    completion: conversationUsage.value.completion,
+  })
+})
+const canExport = computed(
+  () => !streaming.value && !messagesLoading.value && messages.value.length > 0,
+)
+const exportOptions = computed<DropdownOption[]>(() => [
+  { label: t('aiChat.exportMarkdown'), key: 'markdown' },
+  { label: t('aiChat.exportJson'), key: 'json' },
+])
+
+function tokenUsageText(message: ChatItem): string | null {
+  const usage = resolveMessageUsage(message)
+  return usage
+    ? t('aiChat.tokenUsage', { prompt: usage.prompt, completion: usage.completion })
+    : null
+}
 
 const modelGroups = computed<SelectGroupOption[]>(() =>
   providers.value
@@ -208,15 +248,70 @@ async function loadAvailability(): Promise<void> {
   }
 }
 
-async function refreshConversations(): Promise<void> {
+function setConversationTitle(id: number, title: string): void {
+  const found = conversations.value.find((item) => item.id === id)
+  if (found) found.title = title
+  if (currentConversationId.value === id) currentConversationTitle.value = title
+}
+
+function syncConversationTitle(): void {
+  const id = currentConversationId.value
+  if (id === null) return
+  const found = conversations.value.find((item) => item.id === id)
+  if (found) currentConversationTitle.value = found.title || ''
+}
+
+async function refreshConversations(keyword: string = appliedKeyword.value): Promise<void> {
+  const trimmed = keyword.trim()
+  const token = ++historyRequest
   conversationsLoading.value = true
+  historyError.value = null
   try {
-    conversations.value = await listAiConversationsApi()
+    const list = await listAiConversationsApi(trimmed)
+    if (token !== historyRequest) return
+    conversations.value = list
+    appliedKeyword.value = trimmed
+    syncConversationTitle()
   } catch {
-    // 请求拦截器已提示
+    if (token !== historyRequest) return
+    historyError.value = t('aiChat.historyLoadFailed')
+    if (conversations.value.length > 0) toast.error(historyError.value)
   } finally {
-    conversationsLoading.value = false
+    if (token === historyRequest) conversationsLoading.value = false
   }
+}
+
+function onHistoryInput(event: Event): void {
+  if (event.target instanceof HTMLInputElement) historyKeyword.value = event.target.value
+  if (historyTimer) clearTimeout(historyTimer)
+  historyTimer = setTimeout(() => {
+    historyTimer = null
+    void refreshConversations(historyKeyword.value)
+  }, 300)
+}
+
+function submitHistorySearch(): void {
+  if (historyTimer) {
+    clearTimeout(historyTimer)
+    historyTimer = null
+  }
+  void refreshConversations(historyKeyword.value)
+}
+
+function clearHistorySearch(): void {
+  historyKeyword.value = ''
+  submitHistorySearch()
+}
+
+function retryHistory(): void {
+  void refreshConversations(historyKeyword.value)
+}
+
+function onConversationKeydown(event: KeyboardEvent, id: number): void {
+  if (event.target !== event.currentTarget) return
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  void selectConversation(id)
 }
 
 /* 切页签时 keep-alive 摘挂 DOM 会丢失列表 scrollTop，滚动时记快照、回来时恢复 */
@@ -267,6 +362,8 @@ function toItem(message: AiChatMessage): ChatItem {
     status: message.status,
     modelCode: message.modelCode,
     latencyMs: message.latencyMs,
+    promptTokens: message.promptTokens,
+    completionTokens: message.completionTokens,
   }
 }
 
@@ -282,10 +379,36 @@ function newChat(): void {
   if (streaming.value) return
   messageRequest += 1
   currentConversationId.value = null
+  currentConversationTitle.value = ''
   messages.value = []
+  messagesError.value = null
+  messagesLoading.value = false
   historyVisible.value = false
   applyDefaultModel()
   resetComposer()
+}
+
+async function loadConversation(id: number): Promise<void> {
+  const token = ++messageRequest
+  messagesLoading.value = true
+  messagesError.value = null
+  try {
+    const list = await listAiMessagesApi(id)
+    if (token !== messageRequest) return
+    messages.value = list.map(toItem)
+    await nextTick()
+    scrollToBottom(true)
+  } catch {
+    if (token !== messageRequest) return
+    messagesError.value = t('aiChat.loadMessagesFailed')
+  } finally {
+    if (token === messageRequest) messagesLoading.value = false
+  }
+}
+
+function retryMessages(): void {
+  const id = currentConversationId.value
+  if (id !== null) void loadConversation(id)
 }
 
 async function selectConversation(id: number): Promise<void> {
@@ -302,20 +425,13 @@ async function selectConversation(id: number): Promise<void> {
   }
   historyVisible.value = false
   currentConversationId.value = id
-  restoreConversationModel(conversations.value.find((item) => item.id === id))
-  const token = ++messageRequest
-  messagesLoading.value = true
-  try {
-    const list = await listAiMessagesApi(id)
-    if (token !== messageRequest) return
-    messages.value = list.map(toItem)
-    await nextTick()
-    scrollToBottom(true)
-  } catch {
-    if (token === messageRequest) toast.error(t('aiChat.loadMessagesFailed'))
-  } finally {
-    if (token === messageRequest) messagesLoading.value = false
-  }
+  currentConversationTitle.value = ''
+  const conversation = conversations.value.find((item) => item.id === id)
+  currentConversationTitle.value = conversation?.title || ''
+  restoreConversationModel(conversation)
+  messages.value = []
+  messagesError.value = null
+  await loadConversation(id)
 }
 
 /* 删除单条消息后需要按原会话重载消息（selectConversation 同 id 会直接返回） */
@@ -331,7 +447,9 @@ async function reloadConversationMessages(conversationId: number): Promise<void>
     const current = messagesEl.value
     if (current && snapshot) current.scrollTop = restoredScrollTop(current, snapshot)
   } catch {
-    // 请求拦截器已提示
+    if (token === messageRequest && currentConversationId.value === conversationId) {
+      toast.error(t('aiChat.loadMessagesFailed'))
+    }
   }
 }
 
@@ -347,7 +465,10 @@ async function copyMessage(message: ChatItem): Promise<void> {
 async function removeMessage(message: ChatItem): Promise<void> {
   const conversationId = currentConversationId.value
   if (message.id == null || conversationId === null || streaming.value) return
-  const ok = await confirm(t('aiChat.deleteMessageConfirm'))
+  const ok = await confirm(t('aiChat.deleteMessageConfirm'), {
+    danger: true,
+    detail: t('common.dangerHint'),
+  })
   if (!ok) return
   try {
     await deleteAiMessageApi(message.id)
@@ -391,7 +512,7 @@ async function commitRename(conversation: AiConversation): Promise<void> {
   renameDraft.value = ''
   try {
     await renameAiConversationApi(conversation.id, title)
-    conversation.title = title
+    setConversationTitle(conversation.id, title)
     toast.success(t('aiChat.renameSuccess'))
   } catch {
     // 请求拦截器已提示
@@ -400,7 +521,10 @@ async function commitRename(conversation: AiConversation): Promise<void> {
 
 async function removeConversation(conversation: AiConversation): Promise<void> {
   const title = conversation.title || t('aiChat.untitled')
-  const ok = await confirm(t('aiChat.deleteConfirm', { title }))
+  const ok = await confirm(t('aiChat.deleteConfirm', { title }), {
+    danger: true,
+    detail: t('common.dangerHint'),
+  })
   if (!ok) return
   if (streaming.value) {
     const pending = streamCompletion
@@ -417,30 +541,57 @@ async function removeConversation(conversation: AiConversation): Promise<void> {
   }
 }
 
-async function send(): Promise<void> {
-  const content = input.value.trim()
-  if (!content || streaming.value || selectedModelId.value === null) return
-  const modelId = selectedModelId.value
-  const modelCode = modelCodeOf(modelId)
+function exportConversation(format: AiExportFormat): void {
+  if (!canExport.value) return
+  try {
+    const now = dayjs()
+    const result = buildConversationExport({
+      title: currentConversationTitle.value,
+      exportedAt: now.format(AUDIT_TIME_FORMAT),
+      timestamp: now.format('YYYYMMDD-HHmm'),
+      format,
+      labels: {
+        user: t('aiChat.roleUser'),
+        assistant: t('aiChat.assistant'),
+        system: t('aiChat.roleSystem'),
+        untitled: t('aiChat.untitled'),
+        exportedAt: t('aiChat.exportedAt'),
+        model: t('aiChat.exportModel'),
+        messages: t('aiChat.exportMessageCount'),
+        empty: t('aiChat.exportEmpty'),
+        failed: t('aiChat.exportStatusError'),
+        interrupted: t('aiChat.exportStatusInterrupted'),
+        latency: t('aiChat.exportLatency'),
+        inputTokens: t('aiChat.exportInputTokens'),
+        outputTokens: t('aiChat.exportOutputTokens'),
+      },
+      messages: messages.value.map((message) => ({
+        id: message.id ?? null,
+        role: message.role,
+        content: message.content,
+        status: message.status ?? null,
+        modelCode: message.modelCode ?? null,
+        promptTokens: message.promptTokens ?? null,
+        completionTokens: message.completionTokens ?? null,
+        latencyMs: message.latencyMs ?? null,
+      })),
+    })
+    saveBlob(new Blob([result.content], { type: result.mime }), result.filename)
+    toast.success(t('aiChat.exportSuccess'))
+  } catch {
+    toast.error(t('aiChat.exportFailed'))
+  }
+}
 
-  const userItem = reactive<ChatItem>({
-    key: `local-${++localSeq}`,
-    role: 'user',
-    content,
-  })
-  const assistant = reactive<ChatItem>({
-    key: `local-${++localSeq}`,
-    role: 'assistant',
-    content: '',
-    streaming: true,
-    status: 'success',
-    modelCode,
-  })
-  messages.value.push(userItem, assistant)
-  resetComposer()
-  await nextTick()
-  scrollToBottom(true)
+function onExportSelect(key: string | number): void {
+  if (key === 'markdown' || key === 'json') exportConversation(key)
+}
 
+async function streamAssistant(
+  assistant: ChatItem,
+  body: { conversationId: number | null; modelId: number; content?: string; retryUserMessageId?: number },
+  userItem?: ChatItem,
+): Promise<void> {
   target = assistant
   rawText = ''
   pendingText = ''
@@ -452,35 +603,70 @@ async function send(): Promise<void> {
   let failure = ''
   const controller = new AbortController()
   abortController.value = controller
+  await nextTick()
+  scrollToBottom(true)
 
   try {
-    await postSse(
-      '/ai/chat/stream',
-      { conversationId: currentConversationId.value, modelId, content },
-      {
-        signal: controller.signal,
-        onEvent: (message) => {
-          if (message.event === 'start') {
-            const payload = JSON.parse(message.data) as { conversationId?: number; userMessageId?: number }
-            if (payload.conversationId) currentConversationId.value = payload.conversationId
-            if (payload.userMessageId) userItem.id = payload.userMessageId
-          } else if (message.event === 'delta') {
-            const payload = JSON.parse(message.data) as { content?: string }
-            if (payload.content) {
-              rawText += payload.content
-              pendingText += payload.content
-              scheduleFrame()
-            }
-          } else if (message.event === 'done') {
-            const payload = JSON.parse(message.data) as { latencyMs?: number }
-            if (typeof payload.latencyMs === 'number') assistant.latencyMs = payload.latencyMs
-          } else if (message.event === 'error') {
-            const payload = JSON.parse(message.data) as { message?: string }
-            failure = payload.message || t('error.requestFailed')
+    await postSse('/ai/chat/stream', body, {
+      signal: controller.signal,
+      onEvent: (message) => {
+        if (message.event === 'start') {
+          const payload = JSON.parse(message.data) as {
+            conversationId?: number
+            userMessageId?: number
+            title?: string
           }
-        },
+          if (typeof payload.conversationId === 'number') {
+            currentConversationId.value = payload.conversationId
+          }
+          if (typeof payload.userMessageId === 'number' && userItem) {
+            userItem.id = payload.userMessageId
+          }
+          if (payload.title) {
+            const id = currentConversationId.value
+            if (id !== null) setConversationTitle(id, payload.title)
+            else currentConversationTitle.value = payload.title
+          }
+        } else if (message.event === 'delta') {
+          const payload = JSON.parse(message.data) as { content?: string }
+          if (payload.content) {
+            rawText += payload.content
+            pendingText += payload.content
+            scheduleFrame()
+          }
+        } else if (message.event === 'done') {
+          const payload = JSON.parse(message.data) as {
+            conversationId?: number
+            messageId?: number
+            latencyMs?: number
+            promptTokens?: number
+            completionTokens?: number
+          }
+          if (typeof payload.conversationId === 'number') {
+            currentConversationId.value = payload.conversationId
+          }
+          if (typeof payload.messageId === 'number' && payload.messageId > 0) {
+            assistant.id = payload.messageId
+          }
+          if (typeof payload.latencyMs === 'number') assistant.latencyMs = payload.latencyMs
+          if (typeof payload.promptTokens === 'number' && Number.isFinite(payload.promptTokens)) {
+            assistant.promptTokens = payload.promptTokens
+          }
+          if (
+            typeof payload.completionTokens === 'number' &&
+            Number.isFinite(payload.completionTokens)
+          ) {
+            assistant.completionTokens = payload.completionTokens
+          }
+        } else if (message.event === 'error') {
+          const payload = JSON.parse(message.data) as { conversationId?: number; message?: string }
+          if (typeof payload.conversationId === 'number') {
+            currentConversationId.value = payload.conversationId
+          }
+          failure = payload.message || t('aiChat.sendFailed')
+        }
       },
-    )
+    })
     flushTypewriter()
     if (failure) {
       assistant.status = 'error'
@@ -508,6 +694,64 @@ async function send(): Promise<void> {
     completeStream = null
     streamCompletion = null
   }
+}
+
+async function send(): Promise<void> {
+  const content = input.value.trim()
+  if (!content || streaming.value || selectedModelId.value === null) return
+  const modelId = selectedModelId.value
+  const modelCode = modelCodeOf(modelId)
+
+  const userItem = reactive<ChatItem>({
+    key: `local-${++localSeq}`,
+    role: 'user',
+    content,
+  })
+  const assistant = reactive<ChatItem>({
+    key: `local-${++localSeq}`,
+    role: 'assistant',
+    content: '',
+    streaming: true,
+    status: 'success',
+    modelCode,
+  })
+  messagesError.value = null
+  messages.value.push(userItem, assistant)
+  resetComposer()
+  await streamAssistant(
+    assistant,
+    { conversationId: currentConversationId.value, modelId, content },
+    userItem,
+  )
+}
+
+function canRetryMessage(message: ChatItem, index: number): boolean {
+  return (
+    message.role === 'assistant' &&
+    !streaming.value &&
+    currentConversationId.value !== null &&
+    selectedModelId.value !== null &&
+    findRetryUserMessageId(messages.value, index) !== null
+  )
+}
+
+async function retryMessage(message: ChatItem, index: number): Promise<void> {
+  if (streaming.value) return
+  const conversationId = currentConversationId.value
+  const modelId = selectedModelId.value
+  if (conversationId === null || modelId === null) return
+  const retryUserMessageId = findRetryUserMessageId(messages.value, index)
+  if (retryUserMessageId === null) return
+  message.id = undefined
+  message.content = ''
+  message.status = 'success'
+  message.error = undefined
+  message.latencyMs = null
+  message.promptTokens = null
+  message.completionTokens = null
+  message.modelCode = modelCodeOf(modelId)
+  message.streaming = true
+  await streamAssistant(message, { conversationId, modelId, retryUserMessageId })
 }
 
 function stop(): void {
@@ -635,6 +879,7 @@ onActivated(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onWindowResize)
+  if (historyTimer) clearTimeout(historyTimer)
   abortController.value?.abort()
   if (frameId) cancelAnimationFrame(frameId)
 })
@@ -643,71 +888,129 @@ onBeforeUnmount(() => {
 <template>
   <div class="flex h-full min-h-[480px] gap-4">
     <aside class="hidden w-64 shrink-0 flex-col overflow-hidden rounded-xl border border-base-300 bg-base-100 md:flex">
-      <div class="border-b border-base-300 p-3">
+      <div class="space-y-2 border-b border-base-300 p-3">
         <NButton block type="primary" secondary :disabled="streaming" @click="newChat">
           <template #icon>
             <MessageSquarePlus class="size-4" />
           </template>
           {{ t('aiChat.newChat') }}
         </NButton>
+        <div class="relative">
+          <Search
+            class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-base-content/40"
+            aria-hidden="true"
+          />
+          <input
+            :value="historyKeyword"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            class="h-9 w-full rounded-lg border border-base-300 bg-base-200/50 pr-8 pl-8 text-sm text-base-content outline-none transition-colors placeholder:text-base-content/40 focus:border-primary/50 focus:bg-base-100"
+            :placeholder="t('aiChat.searchPlaceholder')"
+            :aria-label="t('aiChat.searchConversations')"
+            @input="onHistoryInput"
+            @keydown.enter.prevent="submitHistorySearch"
+          />
+          <NSpin
+            v-if="conversationsLoading"
+            :size="12"
+            class="absolute top-1/2 right-2.5 -translate-y-1/2"
+          />
+          <button
+            v-else-if="historyKeyword"
+            type="button"
+            class="absolute top-1/2 right-1.5 -translate-y-1/2 cursor-pointer rounded p-1 text-base-content/40 transition-colors hover:bg-base-content/10 hover:text-base-content"
+            :aria-label="t('aiChat.clearSearch')"
+            :title="t('aiChat.clearSearch')"
+            @click="clearHistorySearch"
+          >
+            <X class="size-3.5" />
+          </button>
+        </div>
       </div>
       <div class="flex items-center justify-between px-4 py-2 text-xs font-medium text-base-content/50">
         <span>{{ t('aiChat.conversations') }}</span>
-        <NSpin v-if="conversationsLoading" :size="12" />
+        <NSpin v-if="conversationsLoading && conversations.length > 0" :size="12" />
       </div>
-      <div class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">
-        <div
-          v-for="conversation in conversations"
-          :key="conversation.id"
-          class="group flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors"
-          :class="
-            conversation.id === currentConversationId
-              ? 'bg-primary/10 text-primary'
-              : 'text-base-content/80 hover:bg-base-200'
-          "
-          :aria-current="conversation.id === currentConversationId ? 'true' : undefined"
-          @click="selectConversation(conversation.id)"
+      <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        <AsyncState
+          :loading="conversationsLoading && conversations.length === 0"
+          :error="conversations.length === 0 ? historyError : null"
+          :empty="conversations.length === 0"
+          skeleton="list"
+          :skeleton-rows="6"
+          @retry="retryHistory"
         >
-          <input
-            v-if="renamingId === conversation.id"
-            v-model="renameDraft"
-            data-rename-input
-            maxlength="50"
-            class="min-w-0 flex-1 rounded border border-primary/50 bg-base-100 px-2 py-0.5 text-sm text-base-content outline-none"
-            :aria-label="t('aiChat.renameConversation')"
-            @click.stop
-            @keydown.enter.prevent="commitRename(conversation)"
-            @keydown.esc.prevent="cancelRename()"
-            @blur="commitRename(conversation)"
-          />
-          <span v-else class="min-w-0 flex-1 truncate">{{ conversation.title || t('aiChat.untitled') }}</span>
-          <button
-            v-if="renamingId !== conversation.id"
-            type="button"
-            class="cursor-pointer rounded p-1 text-base-content/40 opacity-0 transition-opacity hover:bg-base-content/10 hover:text-primary group-hover:opacity-100 focus-visible:opacity-100"
-            :aria-label="t('aiChat.renameConversation')"
-            @click.stop="startRename(conversation)"
-          >
-            <Pencil class="size-3.5" />
-          </button>
-          <button
-            v-if="renamingId !== conversation.id"
-            type="button"
-            class="cursor-pointer rounded p-1 text-base-content/40 opacity-0 transition-opacity hover:bg-base-content/10 hover:text-error group-hover:opacity-100 focus-visible:opacity-100"
-            :aria-label="t('aiChat.deleteConversation')"
-            @click.stop="removeConversation(conversation)"
-          >
-            <Trash2 class="size-3.5" />
-          </button>
-        </div>
-        <p v-if="!conversationsLoading && !conversations.length" class="px-3 py-6 text-center text-xs text-base-content/40">
-          {{ t('aiChat.emptyConversation') }}
-        </p>
+          <template #empty>
+            <span class="flex size-10 items-center justify-center rounded-full bg-base-content/5 text-base-content/40">
+              <Inbox class="size-5" aria-hidden="true" />
+            </span>
+            <p class="text-sm font-medium text-base-content/70">
+              {{ appliedKeyword ? t('aiChat.historyNoMatch') : t('aiChat.historyEmpty') }}
+            </p>
+            <NButton v-if="appliedKeyword" size="tiny" secondary @click="clearHistorySearch">
+              {{ t('aiChat.clearSearch') }}
+            </NButton>
+          </template>
+          <div class="space-y-1">
+            <div
+              v-for="conversation in conversations"
+              :key="conversation.id"
+              class="group flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:bg-base-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              :class="
+                conversation.id === currentConversationId
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-base-content/80 hover:bg-base-200'
+              "
+              :role="renamingId === conversation.id ? undefined : 'button'"
+              :tabindex="renamingId === conversation.id ? undefined : 0"
+              :aria-current="conversation.id === currentConversationId ? 'true' : undefined"
+              @click="selectConversation(conversation.id)"
+              @keydown="onConversationKeydown($event, conversation.id)"
+            >
+              <input
+                v-if="renamingId === conversation.id"
+                v-model="renameDraft"
+                data-rename-input
+                maxlength="50"
+                class="min-w-0 flex-1 rounded border border-primary/50 bg-base-100 px-2 py-0.5 text-sm text-base-content outline-none"
+                :aria-label="t('aiChat.renameConversation')"
+                @click.stop
+                @keydown.enter.prevent="commitRename(conversation)"
+                @keydown.esc.prevent="cancelRename()"
+                @blur="commitRename(conversation)"
+              />
+              <span v-else class="min-w-0 flex-1 truncate">{{ conversation.title || t('aiChat.untitled') }}</span>
+              <button
+                v-if="renamingId !== conversation.id"
+                type="button"
+                class="cursor-pointer rounded p-1 text-base-content/40 opacity-100 transition-opacity hover:bg-base-content/10 hover:text-primary md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100"
+                :aria-label="t('aiChat.renameConversation')"
+                :title="t('aiChat.renameConversation')"
+                @click.stop="startRename(conversation)"
+                @keydown.stop
+              >
+                <Pencil class="size-3.5" />
+              </button>
+              <button
+                v-if="renamingId !== conversation.id"
+                type="button"
+                class="cursor-pointer rounded p-1 text-base-content/40 opacity-100 transition-opacity hover:bg-base-content/10 hover:text-error md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100"
+                :aria-label="t('aiChat.deleteConversation')"
+                :title="t('aiChat.deleteConversation')"
+                @click.stop="removeConversation(conversation)"
+                @keydown.stop
+              >
+                <Trash2 class="size-3.5" />
+              </button>
+            </div>
+          </div>
+        </AsyncState>
       </div>
     </aside>
 
     <section class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-base-300 bg-base-100">
-      <header class="flex shrink-0 items-center gap-2 border-b border-base-300 px-4 py-3">
+      <header class="flex min-h-[3.5rem] shrink-0 items-center gap-2 border-b border-base-300 px-4 py-2.5">
         <NButton quaternary circle size="small" class="md:hidden" :aria-label="t('aiChat.conversations')" @click="historyVisible = true">
           <template #icon>
             <History class="size-4" />
@@ -718,12 +1021,39 @@ onBeforeUnmount(() => {
             <Plus class="size-4" />
           </template>
         </NButton>
-        <div class="min-w-0 flex-1 truncate text-sm font-medium text-base-content/80">{{ currentTitle }}</div>
+        <div class="min-w-0 flex-1">
+          <div class="truncate text-sm font-medium text-base-content/80" :title="currentTitle">{{ currentTitle }}</div>
+          <div class="h-4 truncate text-[11px] leading-4 text-base-content/45" :title="headerUsageText">
+            {{ headerUsageText }}
+          </div>
+        </div>
+        <NDropdown
+          trigger="click"
+          :options="exportOptions"
+          :disabled="!canExport"
+          @select="onExportSelect"
+        >
+          <NButton
+            quaternary
+            circle
+            size="small"
+            :disabled="!canExport"
+            :aria-label="t('aiChat.exportConversation')"
+            :title="t('aiChat.exportConversation')"
+          >
+            <template #icon>
+              <Download class="size-4" />
+            </template>
+          </NButton>
+        </NDropdown>
       </header>
 
       <div class="relative min-h-0 flex-1">
         <div ref="messagesEl" class="h-full overflow-y-auto px-4 py-5" @scroll.passive="onMessagesScroll">
-          <div v-if="!messages.length && !messagesLoading" class="flex h-full flex-col items-center justify-center px-6 text-center">
+          <div v-if="messagesError && !messagesLoading" class="flex h-full items-center justify-center px-4">
+            <AsyncState class="w-full max-w-md" :error="messagesError" @retry="retryMessages" />
+          </div>
+          <div v-else-if="!messages.length && !messagesLoading" class="flex h-full flex-col items-center justify-center px-6 text-center">
             <div class="mb-3 flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
               <Sparkles class="size-6" />
             </div>
@@ -740,15 +1070,16 @@ onBeforeUnmount(() => {
             </template>
           </div>
 
-          <div v-else class="mx-auto flex max-w-3xl flex-col gap-6">
-            <template v-for="message in messages" :key="message.key">
+          <div v-else-if="messages.length" class="mx-auto flex max-w-3xl flex-col gap-6">
+            <template v-for="(message, index) in messages" :key="message.key">
               <div v-if="message.role === 'user'" class="group flex flex-col items-end gap-1">
                 <div class="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-content">{{ message.content }}</div>
-                <div class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                <div class="flex items-center gap-1 opacity-100 transition-opacity md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
                   <button
                     type="button"
                     class="cursor-pointer rounded p-1 text-base-content/40 transition-colors hover:bg-base-content/10 hover:text-primary"
                     :aria-label="t('aiChat.copyMessage')"
+                    :title="t('aiChat.copyMessage')"
                     @click="copyMessage(message)"
                   >
                     <Copy class="size-3.5" />
@@ -758,6 +1089,7 @@ onBeforeUnmount(() => {
                     type="button"
                     class="cursor-pointer rounded p-1 text-base-content/40 transition-colors hover:bg-base-content/10 hover:text-error"
                     :aria-label="t('aiChat.deleteMessage')"
+                    :title="t('aiChat.deleteMessage')"
                     @click="removeMessage(message)"
                   >
                     <Trash2 class="size-3.5" />
@@ -773,6 +1105,7 @@ onBeforeUnmount(() => {
                     <span>{{ t('aiChat.assistant') }}</span>
                     <span v-if="message.modelCode" class="rounded bg-base-200 px-1.5 py-0.5">{{ message.modelCode }}</span>
                     <span v-if="message.latencyMs != null">{{ t('aiChat.latency', { seconds: formatSeconds(message.latencyMs) }) }}</span>
+                    <span v-if="tokenUsageText(message)">{{ tokenUsageText(message) }}</span>
                   </div>
                   <MarkdownView v-if="message.content" :content="message.content" :streaming="message.streaming" />
                   <div v-else-if="message.streaming" class="flex items-center gap-1 py-2 text-base-content/40" :aria-label="t('aiChat.generating')">
@@ -783,14 +1116,29 @@ onBeforeUnmount(() => {
                   <p v-if="message.error" class="mt-1 text-xs text-error">{{ t('aiChat.failed', { message: message.error }) }}</p>
                   <p v-else-if="message.status === 'interrupted'" class="mt-1 text-xs text-warning">{{ t('aiChat.stopped') }}</p>
                   <p v-else-if="message.status === 'error'" class="mt-1 text-xs text-error">{{ t('aiChat.errorStatus') }}</p>
-                  <div v-if="message.content && !message.streaming" class="mt-1 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                  <div
+                    v-if="!message.streaming && (message.content || message.status === 'error' || message.status === 'interrupted')"
+                    class="mt-1 flex items-center gap-1 opacity-100 transition-opacity md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100"
+                  >
                     <button
+                      v-if="message.content"
                       type="button"
                       class="cursor-pointer rounded p-1 text-base-content/40 transition-colors hover:bg-base-content/10 hover:text-primary"
                       :aria-label="t('aiChat.copyMessage')"
+                      :title="t('aiChat.copyMessage')"
                       @click="copyMessage(message)"
                     >
                       <Copy class="size-3.5" />
+                    </button>
+                    <button
+                      v-if="canRetryMessage(message, index)"
+                      type="button"
+                      class="cursor-pointer rounded p-1 text-base-content/40 transition-colors hover:bg-base-content/10 hover:text-primary"
+                      :aria-label="t('aiChat.retryMessage')"
+                      :title="t('aiChat.retryMessage')"
+                      @click="retryMessage(message, index)"
+                    >
+                      <RotateCcw class="size-3.5" />
                     </button>
                   </div>
                 </div>
@@ -889,59 +1237,120 @@ onBeforeUnmount(() => {
 
     <NDrawer v-model:show="historyVisible" placement="left" :width="280">
       <NDrawerContent :title="t('aiChat.conversations')" :native-scrollbar="false">
-        <NButton block type="primary" secondary :disabled="streaming" @click="newChat">
-          <template #icon>
-            <MessageSquarePlus class="size-4" />
-          </template>
-          {{ t('aiChat.newChat') }}
-        </NButton>
-        <div class="mt-3 space-y-1">
-          <div
-            v-for="conversation in conversations"
-            :key="conversation.id"
-            class="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm"
-            :class="
-              conversation.id === currentConversationId
-                ? 'bg-primary/10 text-primary'
-                : 'text-base-content/80 hover:bg-base-200'
-            "
-            @click="selectConversation(conversation.id)"
-          >
-            <input
-              v-if="renamingId === conversation.id"
-              v-model="renameDraft"
-              data-rename-input
-              maxlength="50"
-              class="min-w-0 flex-1 rounded border border-primary/50 bg-base-100 px-2 py-0.5 text-sm text-base-content outline-none"
-              :aria-label="t('aiChat.renameConversation')"
-              @click.stop
-              @keydown.enter.prevent="commitRename(conversation)"
-              @keydown.esc.prevent="cancelRename()"
-              @blur="commitRename(conversation)"
+        <div class="space-y-2">
+          <NButton block type="primary" secondary :disabled="streaming" @click="newChat">
+            <template #icon>
+              <MessageSquarePlus class="size-4" />
+            </template>
+            {{ t('aiChat.newChat') }}
+          </NButton>
+          <div class="relative">
+            <Search
+              class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-base-content/40"
+              aria-hidden="true"
             />
-            <span v-else class="min-w-0 flex-1 truncate">{{ conversation.title || t('aiChat.untitled') }}</span>
+            <input
+              :value="historyKeyword"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              class="h-9 w-full rounded-lg border border-base-300 bg-base-200/50 pr-8 pl-8 text-sm text-base-content outline-none transition-colors placeholder:text-base-content/40 focus:border-primary/50 focus:bg-base-100"
+              :placeholder="t('aiChat.searchPlaceholder')"
+              :aria-label="t('aiChat.searchConversations')"
+              @input="onHistoryInput"
+              @keydown.enter.prevent="submitHistorySearch"
+            />
+            <NSpin
+              v-if="conversationsLoading"
+              :size="12"
+              class="absolute top-1/2 right-2.5 -translate-y-1/2"
+            />
             <button
-              v-if="renamingId !== conversation.id"
+              v-else-if="historyKeyword"
               type="button"
-              class="cursor-pointer rounded p-1 text-base-content/40 hover:bg-base-content/10 hover:text-primary"
-              :aria-label="t('aiChat.renameConversation')"
-              @click.stop="startRename(conversation)"
+              class="absolute top-1/2 right-1.5 -translate-y-1/2 cursor-pointer rounded p-1 text-base-content/40 transition-colors hover:bg-base-content/10 hover:text-base-content"
+              :aria-label="t('aiChat.clearSearch')"
+              :title="t('aiChat.clearSearch')"
+              @click="clearHistorySearch"
             >
-              <Pencil class="size-3.5" />
-            </button>
-            <button
-              v-if="renamingId !== conversation.id"
-              type="button"
-              class="cursor-pointer rounded p-1 text-base-content/40 hover:bg-base-content/10 hover:text-error"
-              :aria-label="t('aiChat.deleteConversation')"
-              @click.stop="removeConversation(conversation)"
-            >
-              <Trash2 class="size-3.5" />
+              <X class="size-3.5" />
             </button>
           </div>
-          <p v-if="!conversations.length" class="px-3 py-6 text-center text-xs text-base-content/40">
-            {{ t('aiChat.emptyConversation') }}
-          </p>
+        </div>
+        <div class="mt-3">
+          <AsyncState
+            :loading="conversationsLoading && conversations.length === 0"
+            :error="conversations.length === 0 ? historyError : null"
+            :empty="conversations.length === 0"
+            skeleton="list"
+            :skeleton-rows="6"
+            @retry="retryHistory"
+          >
+            <template #empty>
+              <span class="flex size-10 items-center justify-center rounded-full bg-base-content/5 text-base-content/40">
+                <Inbox class="size-5" aria-hidden="true" />
+              </span>
+              <p class="text-sm font-medium text-base-content/70">
+                {{ appliedKeyword ? t('aiChat.historyNoMatch') : t('aiChat.historyEmpty') }}
+              </p>
+              <NButton v-if="appliedKeyword" size="tiny" secondary @click="clearHistorySearch">
+                {{ t('aiChat.clearSearch') }}
+              </NButton>
+            </template>
+            <div class="space-y-1">
+              <div
+                v-for="conversation in conversations"
+                :key="conversation.id"
+                class="group flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm focus-visible:bg-base-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                :class="
+                  conversation.id === currentConversationId
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-base-content/80 hover:bg-base-200'
+                "
+                :role="renamingId === conversation.id ? undefined : 'button'"
+                :tabindex="renamingId === conversation.id ? undefined : 0"
+                :aria-current="conversation.id === currentConversationId ? 'true' : undefined"
+                @click="selectConversation(conversation.id)"
+                @keydown="onConversationKeydown($event, conversation.id)"
+              >
+                <input
+                  v-if="renamingId === conversation.id"
+                  v-model="renameDraft"
+                  data-rename-input
+                  maxlength="50"
+                  class="min-w-0 flex-1 rounded border border-primary/50 bg-base-100 px-2 py-0.5 text-sm text-base-content outline-none"
+                  :aria-label="t('aiChat.renameConversation')"
+                  @click.stop
+                  @keydown.enter.prevent="commitRename(conversation)"
+                  @keydown.esc.prevent="cancelRename()"
+                  @blur="commitRename(conversation)"
+                />
+                <span v-else class="min-w-0 flex-1 truncate">{{ conversation.title || t('aiChat.untitled') }}</span>
+                <button
+                  v-if="renamingId !== conversation.id"
+                  type="button"
+                  class="cursor-pointer rounded p-1 text-base-content/40 hover:bg-base-content/10 hover:text-primary"
+                  :aria-label="t('aiChat.renameConversation')"
+                  :title="t('aiChat.renameConversation')"
+                  @click.stop="startRename(conversation)"
+                  @keydown.stop
+                >
+                  <Pencil class="size-3.5" />
+                </button>
+                <button
+                  v-if="renamingId !== conversation.id"
+                  type="button"
+                  class="cursor-pointer rounded p-1 text-base-content/40 hover:bg-base-content/10 hover:text-error"
+                  :aria-label="t('aiChat.deleteConversation')"
+                  :title="t('aiChat.deleteConversation')"
+                  @click.stop="removeConversation(conversation)"
+                  @keydown.stop
+                >
+                  <Trash2 class="size-3.5" />
+                </button>
+              </div>
+            </div>
+          </AsyncState>
         </div>
       </NDrawerContent>
     </NDrawer>

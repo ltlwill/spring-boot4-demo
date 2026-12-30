@@ -332,6 +332,8 @@ async function deleteRole(row: SysRole): Promise<void> {
     const ok = await confirm(t('role.deleteConfirm', { name: roleDisplayName(row) }), {
       title: t('role.delete'),
       confirmText: t('common.delete'),
+      danger: true,
+      detail: t('common.dangerHint'),
     })
     if (!ok || !await ensureMutationAccess('role:delete')) return
     await deleteRoleApi(row.id)

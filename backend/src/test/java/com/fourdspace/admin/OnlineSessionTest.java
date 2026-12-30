@@ -163,6 +163,26 @@ class OnlineSessionTest {
     }
 
     @Test
+    void aggregatesMultipleSessionsPerUserIntoOneRow() throws Exception {
+        String admin = StpUtil.getStpLogic().createLoginSession(1L);
+        StpUtil.getStpLogic().createLoginSession(1L);
+        StpUtil.getStpLogic().createLoginSession(1L);
+
+        JSONObject page = getJson("/online/sessions?current=1&size=10", admin);
+        assertThat(page.getInt("code")).isEqualTo(200);
+        JSONObject data = page.getJSONObject("data");
+        assertThat(data.getLong("total")).isEqualTo(1L);
+        JSONArray records = data.getJSONArray("records");
+        assertThat(records).hasSize(1);
+        JSONObject adminSession = records.getJSONObject(0);
+        assertThat(adminSession.getLong("userId")).isEqualTo(1L);
+        assertThat(adminSession.getStr("username")).isEqualTo("admin");
+        assertThat(adminSession.getStr("sessionId")).isEqualTo(DigestUtil.sha256Hex(admin));
+        assertThat(adminSession.getBool("current")).isTrue();
+        assertThat(adminSession.getInt("sessionCount")).isEqualTo(3);
+    }
+
+    @Test
     void kicksOutSingleSessionAndProtectsCurrentSession() throws Exception {
         String admin = StpUtil.getStpLogic().createLoginSession(1L);
         String first = StpUtil.getStpLogic().createLoginSession(4L);
@@ -170,7 +190,8 @@ class OnlineSessionTest {
 
         JSONObject page = getJson("/online/sessions?current=1&size=10&username=operator", admin);
         JSONArray records = page.getJSONObject("data").getJSONArray("records");
-        assertThat(records).hasSize(2);
+        assertThat(records).hasSize(1);
+        assertThat(records.getJSONObject(0).getInt("sessionCount")).isEqualTo(2);
 
         String firstDigest = DigestUtil.sha256Hex(first);
         JSONObject kick = deleteJson("/online/sessions/" + firstDigest, admin);
@@ -180,6 +201,12 @@ class OnlineSessionTest {
         assertThat(request("POST", "/auth/info", first, null).getInt("code")).isNotEqualTo(200);
         assertThat(request("POST", "/auth/info", second, null).getInt("code")).isEqualTo(200);
         assertThat(deleteJson("/online/sessions/" + firstDigest, admin).getInt("code")).isNotEqualTo(200);
+
+        JSONArray remaining = getJson("/online/sessions?current=1&size=10&username=operator", admin)
+                .getJSONObject("data").getJSONArray("records");
+        assertThat(remaining).hasSize(1);
+        assertThat(remaining.getJSONObject(0).getInt("sessionCount")).isEqualTo(1);
+        assertThat(remaining.getJSONObject(0).getStr("sessionId")).isEqualTo(DigestUtil.sha256Hex(second));
 
         JSONObject kickCurrent = deleteJson("/online/sessions/" + DigestUtil.sha256Hex(admin), admin);
         assertThat(kickCurrent.getInt("code")).isNotEqualTo(200);

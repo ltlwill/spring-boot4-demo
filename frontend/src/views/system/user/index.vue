@@ -538,6 +538,8 @@ async function handleDelete(row: SysUser): Promise<void> {
     const ok = await confirm(t('user.deleteConfirm', { username: row.username }), {
       title: t('user.delete'),
       confirmText: t('common.delete'),
+      danger: true,
+      detail: t('common.dangerHint'),
     })
     if (!ok || !await ensureMutationAccess('user:delete')) return
     await deleteUserApi(row.id)

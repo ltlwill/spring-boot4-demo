@@ -194,6 +194,8 @@ ai:
   # 组装上下文时携带的历史消息条数（不含系统提示词）
   context-messages: 20
   system-prompt: ${AI_SYSTEM_PROMPT:你是一个专业、严谨的企业智能助手，请使用简体中文回答。}
+  # 请求上游在流末尾返回 token 用量；供应商不支持 stream_options 时可关闭
+  include-usage: ${AI_INCLUDE_USAGE:true}
 
 # -------------------------------------------------------------------
 # 审计日志（操作日志与登录日志）

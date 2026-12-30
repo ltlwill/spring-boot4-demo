@@ -260,7 +260,7 @@ const columns = computed<DataTableColumns<AiProvider>>(() => {
         buttons.push(
           h(
             NPopconfirm,
-            { onPositiveClick: () => { void removeProvider(row) } },
+            { onPositiveClick: () => { void removeProvider(row) }, positiveButtonProps: { type: 'error' } },
             {
               trigger: () => h(
                 NButton,
@@ -374,7 +374,7 @@ const modelColumns = computed<DataTableColumns<AiModel>>(() => {
           ),
           h(
             NPopconfirm,
-            { onPositiveClick: () => { void removeModel(row) } },
+            { onPositiveClick: () => { void removeModel(row) }, positiveButtonProps: { type: 'error' } },
             {
               trigger: () => h(
                 NButton,

@@ -261,6 +261,8 @@ async function deleteMenu(row: SysMenu): Promise<void> {
     const ok = await confirm(t('menuPage.deleteConfirm', { name: menuLabel(row) }), {
       title: t('menuPage.delete'),
       confirmText: t('common.delete'),
+      danger: true,
+      detail: t('common.dangerHint'),
     })
     if (!ok || !await ensureMutationAccess('menu:delete')) return
     await deleteMenuApi(row.id)

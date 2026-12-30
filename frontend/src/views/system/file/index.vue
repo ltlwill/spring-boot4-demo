@@ -187,7 +187,7 @@ const columns = computed<DataTableColumns<SysFile>>(() => {
         buttons.push(
           h(
             NPopconfirm,
-            { onPositiveClick: () => { void removeFile(row) } },
+            { onPositiveClick: () => { void removeFile(row) }, positiveButtonProps: { type: 'error' } },
             {
               trigger: () => h(
                 NButton,
@@ -450,6 +450,7 @@ onMounted(() => {
           </NButton>
           <NPopconfirm
             v-if="selectedIds.length > 0 && store.hasPermission('file:delete')"
+            :positive-button-props="{ type: 'error' }"
             @positive-click="removeSelected"
           >
             <template #trigger>

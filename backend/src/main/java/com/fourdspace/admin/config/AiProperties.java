@@ -26,4 +26,7 @@ public class AiProperties {
 
     /** 全局系统提示词，为空则不注入 */
     private String systemPrompt = "";
+
+    /** 是否请求上游在流末尾返回 token 用量（stream_options.include_usage） */
+    private boolean includeUsage = true;
 }

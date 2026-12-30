@@ -159,7 +159,7 @@ const columns = computed<DataTableColumns<SysOperLog>>(() => {
         buttons.push(
           h(
             NPopconfirm,
-            { onPositiveClick: () => { void removeLog(row) } },
+            { onPositiveClick: () => { void removeLog(row) }, positiveButtonProps: { type: 'error' } },
             {
               trigger: () => h(
                 NButton,
@@ -400,7 +400,10 @@ onMounted(() => {
             </template>
             {{ t('operLogPage.export') }}
           </NButton>
-          <NPopconfirm @positive-click="cleanLogs(false)">
+          <NPopconfirm
+            :positive-button-props="{ type: 'error' }"
+            @positive-click="cleanLogs(false)"
+          >
             <template #trigger>
               <NButton type="primary" size="small" :disabled="loading || cleaning || exporting || !hasFilters">
                 <template #icon><Eraser :size="16" /></template>
@@ -409,7 +412,10 @@ onMounted(() => {
             </template>
             {{ t('operLogPage.cleanFilteredConfirm') }}
           </NPopconfirm>
-          <NPopconfirm @positive-click="cleanLogs(true)">
+          <NPopconfirm
+            :positive-button-props="{ type: 'error' }"
+            @positive-click="cleanLogs(true)"
+          >
             <template #trigger>
               <NButton type="primary" size="small" :disabled="loading || cleaning || exporting">
                 <template #icon>

@@ -17,6 +17,7 @@ public record OnlineSessionVO(
         LocalDateTime loginTime,
         LocalDateTime expireTime,
         Integer authType,
-        boolean current
+        boolean current,
+        int sessionCount
 ) {
 }

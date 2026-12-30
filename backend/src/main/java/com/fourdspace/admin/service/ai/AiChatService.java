@@ -30,6 +30,7 @@ import java.io.Closeable;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -105,9 +106,33 @@ public class AiChatService {
      * ------------------------------------------------------------------ */
 
     public List<ConversationVO> conversations() {
+        return conversations(null);
+    }
+
+    /** 当前用户的会话列表，可按标题或消息内容搜索 */
+    public List<ConversationVO> conversations(String keyword) {
         long userId = StpUtil.getLoginIdAsLong();
-        return conversationMapper.selectList(Wrappers.<AiConversation>lambdaQuery()
-                        .eq(AiConversation::getUserId, userId)
+        String normalized = StrUtil.trimToNull(keyword);
+        var query = Wrappers.<AiConversation>lambdaQuery().eq(AiConversation::getUserId, userId);
+        if (normalized != null) {
+            String pattern = likePattern(normalized);
+            List<Long> matchedIds = messageMapper.selectObjs(Wrappers.<AiMessage>lambdaQuery()
+                            .select(AiMessage::getConversationId)
+                            .apply("content LIKE {0} ESCAPE '!'", pattern)
+                            .groupBy(AiMessage::getConversationId)
+                            .last("LIMIT " + MAX_CONVERSATIONS))
+                    .stream()
+                    .filter(Objects::nonNull)
+                    .map(item -> ((Number) item).longValue())
+                    .toList();
+            query.and(wrapper -> {
+                wrapper.apply("title LIKE {0} ESCAPE '!'", pattern);
+                if (!matchedIds.isEmpty()) {
+                    wrapper.or().in(AiConversation::getId, matchedIds);
+                }
+            });
+        }
+        return conversationMapper.selectList(query
                         .orderByDesc(AiConversation::getLastMessageTime)
                         .orderByDesc(AiConversation::getId)
                         .last("LIMIT " + MAX_CONVERSATIONS))
@@ -115,6 +140,11 @@ public class AiChatService {
                 .map(item -> new ConversationVO(item.getId(), item.getTitle(), item.getModelId(),
                         item.getLastMessageTime(), item.getCreateTime()))
                 .toList();
+    }
+
+    private static String likePattern(String keyword) {
+        String escaped = keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        return "%" + escaped + "%";
     }
 
     public List<AiMessage> messages(long conversationId) {
@@ -209,6 +239,8 @@ public class AiChatService {
         StringBuilder content = new StringBuilder();
         String status = STATUS_SUCCESS;
         String errorMessage = null;
+        AtomicReference<Integer> promptTokens = new AtomicReference<>();
+        AtomicReference<Integer> completionTokens = new AtomicReference<>();
         boolean startSent = send(emitter, "start", Map.of(
                 "conversationId", chat.conversationId(),
                 "userMessageId", chat.userMessageId(),
@@ -240,7 +272,11 @@ public class AiChatService {
                         }
                     },
                     clientGone::get,
-                    body -> upstream.set(body));
+                    body -> upstream.set(body),
+                    (prompt, completion) -> {
+                        promptTokens.set(prompt);
+                        completionTokens.set(completion);
+                    });
             if (content.isEmpty()) {
                 status = STATUS_ERROR;
                 errorMessage = "模型未返回任何内容";
@@ -264,14 +300,20 @@ public class AiChatService {
             heartbeat.cancel(false);
             closeQuietly(upstream.get());
             int latency = (int) Math.min(Integer.MAX_VALUE, System.currentTimeMillis() - started);
-            AiMessage saved = saveAssistant(chat, content.toString(), status, latency);
+            AiMessage saved = saveAssistant(chat, content.toString(), status, latency,
+                    promptTokens.get(), completionTokens.get());
             finished.set(true);
             if (!clientGone.get()) {
                 if (STATUS_SUCCESS.equals(status)) {
-                    send(emitter, "done", Map.of(
-                            "conversationId", chat.conversationId(),
-                            "messageId", saved == null ? 0 : saved.getId(),
-                            "latencyMs", latency));
+                    Map<String, Object> done = new LinkedHashMap<>();
+                    done.put("conversationId", chat.conversationId());
+                    done.put("messageId", saved == null ? 0 : saved.getId());
+                    done.put("latencyMs", latency);
+                    if (promptTokens.get() != null && completionTokens.get() != null) {
+                        done.put("promptTokens", promptTokens.get());
+                        done.put("completionTokens", completionTokens.get());
+                    }
+                    send(emitter, "done", done);
                 } else {
                     send(emitter, "error", Map.of(
                             "conversationId", chat.conversationId(),
@@ -288,8 +330,6 @@ public class AiChatService {
 
     private PreparedChat prepare(ChatRequest request) {
         long userId = StpUtil.getLoginIdAsLong();
-        String content = request.content().trim();
-        if (content.isEmpty()) throw new BusinessException("消息内容不能为空");
         AvailableModel available = requireAvailableModel(request.modelId());
         AiModel model = available.model();
         AiProvider provider = available.provider();
@@ -299,23 +339,60 @@ public class AiChatService {
         }
 
         AiConversation conversation;
-        if (request.conversationId() != null) {
+        AiMessage userMessage;
+        Long retryUserMessageId = request.retryUserMessageId();
+        if (retryUserMessageId != null) {
+            if (request.conversationId() == null) {
+                throw new BusinessException("重试请求缺少会话标识");
+            }
             conversation = requireOwnConversation(request.conversationId(), userId);
+            userMessage = messageMapper.selectById(retryUserMessageId);
+            if (userMessage == null
+                    || !Objects.equals(userMessage.getConversationId(), conversation.getId())
+                    || !ROLE_USER.equals(userMessage.getRole())) {
+                throw new BusinessException("待重试的消息不存在");
+            }
+            long newerUserMessages = messageMapper.selectCount(Wrappers.<AiMessage>lambdaQuery()
+                    .eq(AiMessage::getConversationId, conversation.getId())
+                    .eq(AiMessage::getRole, ROLE_USER)
+                    .gt(AiMessage::getId, retryUserMessageId));
+            if (newerUserMessages > 0) {
+                throw new BusinessException("只能重试最近一条提问");
+            }
+            List<AiMessage> latestReplies = messageMapper.selectList(Wrappers.<AiMessage>lambdaQuery()
+                    .eq(AiMessage::getConversationId, conversation.getId())
+                    .eq(AiMessage::getRole, ROLE_ASSISTANT)
+                    .gt(AiMessage::getId, retryUserMessageId)
+                    .orderByDesc(AiMessage::getId)
+                    .last("LIMIT 1"));
+            if (!latestReplies.isEmpty() && STATUS_SUCCESS.equals(latestReplies.get(0).getStatus())) {
+                throw new BusinessException("该消息已成功回复，无需重试");
+            }
+            messageMapper.delete(Wrappers.<AiMessage>lambdaQuery()
+                    .eq(AiMessage::getConversationId, conversation.getId())
+                    .eq(AiMessage::getRole, ROLE_ASSISTANT)
+                    .gt(AiMessage::getId, retryUserMessageId)
+                    .ne(AiMessage::getStatus, STATUS_SUCCESS));
         } else {
-            conversation = new AiConversation();
-            conversation.setUserId(userId);
-            conversation.setTitle(titleOf(content));
-            conversation.setModelId(model.getId());
-            conversation.setLastMessageTime(LocalDateTime.now());
-            conversationMapper.insert(conversation);
+            String content = request.content() == null ? "" : request.content().trim();
+            if (content.isEmpty()) throw new BusinessException("消息内容不能为空");
+            if (request.conversationId() != null) {
+                conversation = requireOwnConversation(request.conversationId(), userId);
+            } else {
+                conversation = new AiConversation();
+                conversation.setUserId(userId);
+                conversation.setTitle(titleOf(content));
+                conversation.setModelId(model.getId());
+                conversation.setLastMessageTime(LocalDateTime.now());
+                conversationMapper.insert(conversation);
+            }
+            userMessage = new AiMessage();
+            userMessage.setConversationId(conversation.getId());
+            userMessage.setRole(ROLE_USER);
+            userMessage.setContent(content);
+            userMessage.setStatus(STATUS_SUCCESS);
+            messageMapper.insert(userMessage);
         }
-
-        AiMessage userMessage = new AiMessage();
-        userMessage.setConversationId(conversation.getId());
-        userMessage.setRole(ROLE_USER);
-        userMessage.setContent(content);
-        userMessage.setStatus(STATUS_SUCCESS);
-        messageMapper.insert(userMessage);
 
         conversationMapper.update(null, Wrappers.<AiConversation>lambdaUpdate()
                 .eq(AiConversation::getId, conversation.getId())
@@ -323,8 +400,12 @@ public class AiChatService {
                 .set(AiConversation::getLastMessageTime, LocalDateTime.now()));
 
         int limit = Math.max(1, properties.getContextMessages());
-        List<AiMessage> recent = messageMapper.selectList(Wrappers.<AiMessage>lambdaQuery()
-                .eq(AiMessage::getConversationId, conversation.getId())
+        var contextQuery = Wrappers.<AiMessage>lambdaQuery()
+                .eq(AiMessage::getConversationId, conversation.getId());
+        if (retryUserMessageId != null) {
+            contextQuery.le(AiMessage::getId, retryUserMessageId);
+        }
+        List<AiMessage> recent = messageMapper.selectList(contextQuery
                 .orderByDesc(AiMessage::getId)
                 .last("LIMIT " + limit));
         Collections.reverse(recent);
@@ -344,13 +425,15 @@ public class AiChatService {
                 provider.getBaseUrl(), apiKey, model.getModelCode(), turns);
     }
 
-    private AiMessage saveAssistant(PreparedChat chat, String content, String status, int latency) {
-        if (content.isEmpty()) return null;
+    private AiMessage saveAssistant(PreparedChat chat, String content, String status, int latency,
+                                    Integer promptTokens, Integer completionTokens) {
         AiMessage message = new AiMessage();
         message.setConversationId(chat.conversationId());
         message.setRole(ROLE_ASSISTANT);
-        message.setContent(content);
+        message.setContent(content == null ? "" : content);
         message.setModelCode(chat.modelCode());
+        message.setPromptTokens(promptTokens);
+        message.setCompletionTokens(completionTokens);
         message.setLatencyMs(latency);
         message.setStatus(status);
         messageMapper.insert(message);

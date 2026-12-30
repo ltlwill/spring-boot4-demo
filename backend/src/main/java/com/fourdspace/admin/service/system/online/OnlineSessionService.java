@@ -88,10 +88,19 @@ public class OnlineSessionService {
         List<TokenEntry> entries = enumerateTokens(currentToken);
         Map<Long, SysUser> userMap = loadUsers(entries);
 
-        LocalDateTime now = LocalDateTime.now();
-        List<OnlineSessionVO> sessions = new ArrayList<>(entries.size());
+        Map<Long, List<TokenEntry>> grouped = new HashMap<>();
         for (TokenEntry entry : entries) {
-            SysUser user = userMap.get(entry.userId());
+            if (ipNeedle != null && (entry.loginIp() == null || !entry.loginIp().contains(ipNeedle))) {
+                continue;
+            }
+            grouped.computeIfAbsent(entry.userId(), key -> new ArrayList<>()).add(entry);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        List<OnlineSessionVO> sessions = new ArrayList<>(grouped.size());
+        for (Map.Entry<Long, List<TokenEntry>> group : grouped.entrySet()) {
+            Long userId = group.getKey();
+            SysUser user = userMap.get(userId);
             String name = user == null ? null : user.getUsername();
             String nickname = user == null ? null : user.getNickname();
             if (usernameNeedle != null) {
@@ -100,23 +109,28 @@ public class OnlineSessionService {
                     continue;
                 }
             }
-            if (ipNeedle != null && (entry.loginIp() == null || !entry.loginIp().contains(ipNeedle))) {
-                continue;
-            }
-            LocalDateTime expireTime = entry.timeoutSeconds() > 0
-                    ? now.plusSeconds(entry.timeoutSeconds())
+            List<TokenEntry> userEntries = group.getValue();
+            TokenEntry primary = userEntries.stream()
+                    .max(Comparator
+                            .comparing(TokenEntry::current)
+                            .thenComparing(TokenEntry::loginTime, Comparator.nullsFirst(Comparator.naturalOrder()))
+                            .thenComparing(TokenEntry::sessionId))
+                    .orElseThrow();
+            LocalDateTime expireTime = primary.timeoutSeconds() > 0
+                    ? now.plusSeconds(primary.timeoutSeconds())
                     : null;
             sessions.add(new OnlineSessionVO(
-                    entry.sessionId(),
-                    entry.userId(),
+                    primary.sessionId(),
+                    userId,
                     name,
                     nickname,
-                    entry.loginIp(),
-                    entry.userAgent(),
-                    entry.loginTime(),
+                    primary.loginIp(),
+                    primary.userAgent(),
+                    primary.loginTime(),
                     expireTime,
-                    entry.authType(),
-                    entry.current()));
+                    primary.authType(),
+                    primary.current(),
+                    userEntries.size()));
         }
         sessions.sort(Comparator
                 .comparing(OnlineSessionVO::current)
@@ -132,6 +146,26 @@ public class OnlineSessionService {
                 ? List.of()
                 : List.copyOf(sessions.subList(fromIndex, toIndex));
         return new OnlineSessionPage(current, size, total, pages, records);
+    }
+
+    /** 当前在线用户数：按登录用户去重，同一账号多端登录只计一次 */
+    public long onlineCount() {
+        Set<Long> userIds = new HashSet<>();
+        for (String token : listTokens()) {
+            Object loginId = StpUtil.getLoginIdByToken(token);
+            if (loginId == null) {
+                continue;
+            }
+            if (StpUtil.getTokenTimeout(token) == -2) {
+                continue;
+            }
+            try {
+                userIds.add(Long.valueOf(String.valueOf(loginId)));
+            } catch (NumberFormatException ignored) {
+                // 非数值登录标识不计入用户在线数
+            }
+        }
+        return userIds.size();
     }
 
     public boolean kickoutSession(String sessionId) {

@@ -161,6 +161,8 @@ async function deleteDept(row: SysDept): Promise<void> {
     const ok = await confirm(t('dept.deleteConfirm', { name: row.deptName }), {
       title: t('dept.delete'),
       confirmText: t('common.delete'),
+      danger: true,
+      detail: t('common.dangerHint'),
     })
     if (!ok || !await ensureMutationAccess('dept:delete')) return
     await deleteDeptApi(row.id)

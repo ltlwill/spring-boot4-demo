@@ -2,7 +2,7 @@
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import dayjs from 'dayjs'
-import { LogOut, RefreshCw, RotateCcw, Search, UserX } from 'lucide-vue-next'
+import { RefreshCw, RotateCcw, Search, UserX } from 'lucide-vue-next'
 import {
   NButton,
   NCard,
@@ -14,7 +14,6 @@ import {
 } from 'naive-ui'
 import type { DataTableColumns, PaginationProps } from 'naive-ui'
 import {
-  kickoutSessionApi,
   kickoutUserSessionsApi,
   pageOnlineSessionsApi,
 } from '@/api/online'
@@ -100,12 +99,17 @@ const columns = computed<DataTableColumns<OnlineSession>>(() => {
       title: t('onlinePage.username'),
       key: 'username',
       width: 140,
-      render: (row) => h('div', { class: 'flex min-w-0 flex-col gap-0.5' }, [
-        h('span', { class: 'break-all font-medium' }, displayText(row.username)),
-        row.userId !== null && row.userId !== undefined
-          ? h('span', { class: 'text-xs opacity-50' }, `ID: ${row.userId}`)
-          : null,
-      ]),
+      render: (row) => {
+        const meta: string[] = []
+        if (row.userId !== null && row.userId !== undefined) {
+          meta.push(`ID: ${row.userId}`)
+          if (row.sessionCount > 1) meta.push(t('onlinePage.sessionCount', { count: row.sessionCount }))
+        }
+        return h('div', { class: 'flex min-w-0 flex-col gap-0.5' }, [
+          h('span', { class: 'break-all font-medium' }, displayText(row.username)),
+          meta.length ? h('span', { class: 'text-xs opacity-50' }, meta.join(' · ')) : null,
+        ])
+      },
     },
     {
       title: t('onlinePage.nickname'),
@@ -164,38 +168,11 @@ const columns = computed<DataTableColumns<OnlineSession>>(() => {
     list.push({
       title: t('onlinePage.actions'),
       key: 'actions',
-      width: 240,
+      width: 140,
       fixed: 'right',
       render: (row) => {
-        const sessionKey = `session:${row.sessionId}`
         const userKey = `user:${row.userId}`
-        const sessionKicking = kickingKey.value === sessionKey
         const userKicking = kickingKey.value === userKey
-        const sessionButton = h(
-          NButton,
-          {
-            size: 'tiny',
-            type: 'primary',
-            disabled: busy || row.current,
-          },
-          {
-            icon: () => h(sessionKicking ? RefreshCw : LogOut, {
-              size: 14,
-              class: sessionKicking ? 'animate-spin' : '',
-            }),
-            default: () => t('onlinePage.kickout'),
-          },
-        )
-        const sessionAction = row.current
-          ? h(NTooltip, {}, {
-              trigger: () => h('span', { class: 'inline-flex' }, [sessionButton]),
-              default: () => t('onlinePage.kickoutCurrentTip'),
-            })
-          : h(NPopconfirm, { onPositiveClick: () => { void kickoutSession(row) } }, {
-              trigger: () => sessionButton,
-              default: () => t('onlinePage.kickoutConfirm'),
-            })
-
         const hasUserId = row.userId !== null && row.userId !== undefined
         const self = isSelfUser(row)
         const userButton = h(
@@ -210,24 +187,23 @@ const columns = computed<DataTableColumns<OnlineSession>>(() => {
               size: 14,
               class: userKicking ? 'animate-spin' : '',
             }),
-            default: () => t('onlinePage.kickoutUser'),
+            default: () => t('onlinePage.kickout'),
           },
         )
-        const userAction = !hasUserId
-          ? userButton
-          : self
-            ? h(NTooltip, {}, {
-                trigger: () => h('span', { class: 'inline-flex' }, [userButton]),
-                default: () => t('onlinePage.kickoutSelfTip'),
-              })
-            : h(NPopconfirm, {
-                onPositiveClick: () => { void kickoutUser(row.userId as number) },
-              }, {
-                trigger: () => userButton,
-                default: () => t('onlinePage.kickoutUserConfirm', { username: displayText(row.username) }),
-              })
-
-        return h('div', { class: 'flex items-center gap-1 whitespace-nowrap' }, [sessionAction, userAction])
+        if (!hasUserId) return userButton
+        if (self) {
+          return h(NTooltip, {}, {
+            trigger: () => h('span', { class: 'inline-flex' }, [userButton]),
+            default: () => t('onlinePage.kickoutSelfTip'),
+          })
+        }
+        return h(NPopconfirm, {
+          onPositiveClick: () => { void kickoutUser(row.userId as number) },
+          positiveButtonProps: { type: 'error' },
+        }, {
+          trigger: () => userButton,
+          default: () => t('onlinePage.kickoutUserConfirm', { username: displayText(row.username) }),
+        })
       },
     })
   }
@@ -289,21 +265,6 @@ function onPageSizeChange(size: number): void {
   pageQuery.size = size
   pageQuery.current = 1
   void loadData()
-}
-
-async function kickoutSession(row: OnlineSession): Promise<void> {
-  if (kickingKey.value !== null || loading.value) return
-  kickingKey.value = `session:${row.sessionId}`
-  try {
-    if (!await ensureMutationAccess('online:kickout')) return
-    await kickoutSessionApi(row.sessionId)
-    toast.success(t('onlinePage.kickoutSuccess'))
-    if (await ensureAccess()) await loadData(false)
-  } catch {
-    // 错误提示已由请求拦截器统一处理
-  } finally {
-    kickingKey.value = null
-  }
 }
 
 async function kickoutUser(userId: number): Promise<void> {

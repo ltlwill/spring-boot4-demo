@@ -14,6 +14,7 @@ export interface OnlineSession {
   expireTime?: string | null
   authType?: OnlineAuthType | null
   current: boolean
+  sessionCount: number
 }
 
 export interface OnlineSessionQuery extends PageQuery {

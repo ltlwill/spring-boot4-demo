@@ -207,7 +207,7 @@ const columns = computed<DataTableColumns<SysDictType>>(() => {
         buttons.push(
           h(
             NPopconfirm,
-            { onPositiveClick: () => { void removeType(row) } },
+            { onPositiveClick: () => { void removeType(row) }, positiveButtonProps: { type: 'error' } },
             {
               trigger: () => h(
                 NButton,
@@ -324,7 +324,7 @@ const itemColumns = computed<DataTableColumns<SysDictItem>>(() => {
           ),
           h(
             NPopconfirm,
-            { onPositiveClick: () => { void removeItem(row) } },
+            { onPositiveClick: () => { void removeItem(row) }, positiveButtonProps: { type: 'error' } },
             {
               trigger: () => h(
                 NButton,
